@@ -764,5 +764,106 @@ test('Teilen-Link nimmt die Rhythmus-Wahl je Takt mit', () => {
   eq(A.cleanState(st).t[0].rhythms, [{ i: 2, sig: 'k3', r: '3' }]);
 });
 
+/* ---------- Klavier-Modus ---------- */
+const PM = { pedal: 'chord', lh: 'root', block: false };
+function piano(txt, pm = {}, oo = {}) {
+  const o = Object.assign({}, O, oo);
+  const { r } = bars(txt, {}, o);
+  const m = A.mergeTracks([{ bars: r.bars, role: 'auto', offset: 0 }], o);
+  return { m, o, before: m.bars.map(b => ({ rh: hand(b.hands.rh), lh: hand(b.hands.lh) })), segs: m.bars.map(A.harmonySegs),
+    out: A.pianoMode(m.bars, o, Object.assign({}, PM, pm)) };
+}
+const segText = s => s.map(g => `${num(g.on)}-${num(g.end)}`).join(' ');
+const TRAVIS = `e|-----------------|-----------------|
+B|---1-------1-----|---0-------0-----|
+G|-------0-------0-|-------0-------0-|
+D|-----2-------2---|-----0-------0---|
+A|-3---------------|---------2-------|
+E|---------3-------|-3---------------|`;
+const RIFF = `e|-----------------|
+B|-----------------|
+G|-----------------|
+D|-2-2-2-2-5-5-7-7-|
+A|-2-2-2-2-5-5-7-7-|
+E|-0-0-0-0-3-3-5-5-|`;
+
+test('Klavier-Modus: Arpeggio mit liegendem Grundton, übrige Töne rechts, Pedal je Takt', () => {
+  const { out } = piano(A.EXAMPLE);
+  eq(hand(out[0].hands.lh), '0:E2/4', 'liegender Grundton');
+  eq(hand(out[0].hands.rh), '0:r/0.5 0.5:H3/0.5 1:E3/0.5 1.5:G3/0.5 2:H3/0.5 2.5:G3/0.5 3:E3/0.5 3.5:H3/0.5', 'H2 eine Oktave höher, E2-Wiederholung entfällt');
+  eq(hand(out[1].hands.lh), '0:C3/4');
+  eq(out[0].pedal, [{ on: 0, off: 4 }]);
+  const pm = A.pedalMarks(out);
+  eq([pm[0], pm[1], pm[8]], [[{ t: 0, type: 'start' }], [{ t: 0, type: 'change' }], [{ t: 0, type: 'change' }, { t: 4, type: 'stop' }]]);
+});
+
+test('Klavier-Modus: Oktave links, gebrochene Akkorde als Griff, Melodie bleibt', () => {
+  const { out, before } = piano(A.EXAMPLE, { lh: 'octave', block: true });
+  eq(hand(out[0].hands.lh), '0:E2+E3/4');
+  eq(hand(out[0].hands.rh), '0:G3+H3/4', 'E3 liegt schon links');
+  eq(hand(out[1].hands.rh), '0:E3+G3+H3+E4/4', 'Cmaj7 als Griff');
+  eq(hand(out[3].hands.rh), hand(piano(A.EXAMPLE, { lh: 'octave' }).out[3].hands.rh), 'Arpeggio mit Durchgangston G bleibt gebrochen');
+  eq(hand(out[7].hands.rh), before[7].rh, 'Melodie mit Tonschritt bleibt');
+});
+
+test('Klavier-Modus: Wechselbass bleibt ein Akkord, Powerchord-Riff wechselt', () => {
+  const t = piano(TRAVIS);
+  eq(t.segs.map(segText), ['0-4', '0-4'], 'Travis-Picking: ein Abschnitt je Takt');
+  eq(t.out.map(b => hand(b.hands.lh)), ['0:C3/4', '0:G2/4'], 'Grundton, nicht die tiefere Quinte');
+  const r = piano(RIFF, { block: true });
+  eq(segText(r.segs[0]), '0-2 2-3 3-4');
+  eq(hand(r.out[0].hands.lh), '0:E2/2 2:G2/1 3:A2/1');
+  eq(hand(r.out[0].hands.rh), '0:E3+H3/0.5 0.5:E3+H3/0.5 1:E3+H3/0.5 1.5:E3+H3/0.5 2:G3+D4/0.5 2.5:G3+D4/0.5 3:E3+A3/0.5 3.5:E3+A3/0.5', 'wiederholte Griffe bleiben im Rhythmus');
+  eq(A.pedalMarks(r.out)[0].map(p => p.t + p.type), ['0start', '2change', '3change', '4stop']);
+});
+
+test('Klavier-Modus: Akkordnamen trennen Abschnitte, Pedal je Takt nur am Taktanfang', () => {
+  const tab = `   Am      F
+e|-----------------|
+B|-----------------|
+G|-----2-------2---|
+D|---2-------3-----|
+A|-0---------------|
+E|---------1-------|`;
+  const c = piano(tab);
+  eq(segText(c.segs[0]), '0-2 2-4');
+  eq(hand(c.out[0].hands.lh), '0:A2/2 2:F2/2');
+  eq(c.out[0].pedal, [{ on: 0, off: 2 }, { on: 2, off: 4 }]);
+  eq(piano(tab, { pedal: 'bar' }).out[0].pedal, [{ on: 0, off: 4 }]);
+  eq(piano(tab, { pedal: 'off', lh: 'off' }).out[0].pedal, []);
+});
+
+test('Klavier-Modus: Akkord-Spur behält ihr Begleitmuster und bekommt Pedal', () => {
+  const r = sheetBars('Am  F', { pattern: 'arp' });
+  const m = A.mergeTracks([{ bars: r.bars, role: 'auto', offset: 0 }], O);
+  const before = JSON.stringify(m.bars.map(b => b.hands));
+  A.pianoMode(m.bars, O, { pedal: 'chord', lh: 'octave', block: true });
+  eq(JSON.stringify(m.bars.map(b => b.hands)), before);
+  eq(m.bars.map(b => b.pedal), [[{ on: 0, off: 4 }], [{ on: 0, off: 4 }]]);
+});
+
+test('Pedal: Wechsel, Heben vor der Pause, Anhören hält den Ton', () => {
+  const ts = { num: 4, den: 4 };
+  const bs = [{ ts, pedal: [{ on: 0, off: 2 }, { on: 2, off: 3 }] }, { ts, pedal: [] }, { ts, pedal: [{ on: 1, off: 4 }] }, { ts, pedal: [{ on: 0, off: 4 }] }];
+  eq(A.pedalMarks(bs).map(l => l.map(p => p.t + p.type).join(' ')), ['0start 2change 3stop', '', '1start', '0change 4stop']);
+  eq([A.pedalHold(bs[0], 0.5, 1), A.pedalHold(bs[0], 2.5, 2.75), A.pedalHold(bs[0], 3, 3.5), A.pedalHold({ ts }, 0, 1)], [2, 3, 3.5, 1]);
+});
+
+test('MusicXML mit Pedal ist wohlgeformt, ohne Klavier-Modus unverändert', () => {
+  const o = Object.assign({}, O, { repeats: 'signs', chords: true, sections: true });
+  const plain = piano(A.EXAMPLE, {}, o).m;
+  const { r } = bars(A.EXAMPLE);
+  const m0 = A.mergeTracks([{ bars: r.bars, role: 'auto', offset: 0 }], o);
+  if (m0.bars.some(b => b.pedal || b.acc)) throw new Error('ohne Klavier-Modus keine Pedal-Daten');
+  if (A.buildMusicXML({ bars: m0.bars, fifths: 1, o }, 'T').includes('<pedal')) throw new Error('Pedal ohne Klavier-Modus');
+  const xml = A.buildMusicXML({ bars: plain.bars, fifths: 1, o }, 'T');
+  for (const s of ['<pedal type="start" line="yes" sign="yes"/>', '<pedal type="change" line="yes"/>', '<pedal type="stop" line="yes"/>'])
+    if (!xml.includes(s)) throw new Error('fehlt: ' + s);
+  if (!/<backup>[^]*?<direction placement="below"><direction-type><pedal type="start"[^]*?<staff>2<\/staff><\/direction>\n<note>/.test(xml)) throw new Error('Pedal steht nicht vor der ersten Note der linken Hand');
+  if (!/<pedal type="stop" line="yes"\/><\/direction-type><staff>2<\/staff><\/direction>\n<barline location="right">/.test(xml)) throw new Error('Heben am Taktende fehlt');
+  const lint = require('child_process').spawnSync('xmllint', ['--noout', '-'], { input: xml });
+  if (!lint.error && lint.status !== 0) throw new Error('xmllint: ' + lint.stderr);
+});
+
 console.log(`\n${passed} bestanden, ${failed} fehlgeschlagen`);
 process.exit(failed ? 1 : 0);

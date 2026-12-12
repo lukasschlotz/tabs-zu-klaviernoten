@@ -17,5 +17,8 @@ NAMES.push('normState', 'cleanRhythms', 'songName', 'readLib', 'migrateLegacy', 
 // Teilen per Link
 NAMES.push('b64uEncode', 'b64uDecode', 'inflateRaw', 'cleanTrack', 'cleanState', 'shareBytes', 'packShare', 'decodeShare');
 
+// Klavier-Modus
+NAMES.push('harmonySegs', 'pianoMode', 'pedalMarks', 'pedalHold');
+
 module.exports = new Function(code + '\n' + example + '\nreturn {' +
   NAMES.map(n => `${n}: typeof ${n} !== 'undefined' ? ${n} : undefined`).join(', ') + '};')();

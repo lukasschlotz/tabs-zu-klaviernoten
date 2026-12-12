@@ -72,6 +72,7 @@ details.opts summary{cursor:pointer;font-weight:600;min-height:48px;display:flex
 .srow[hidden]{display:none}
 .srow p,.srow label{flex:1 1 100%;margin:0}
 .songs .info{padding-bottom:12px}
+#pmHint{margin:-2px 0 12px}
 #status{margin:0;font-size:14px;color:var(--mute);min-height:1.5em}
 #status.err{color:var(--warn)}
 .main{display:grid;gap:12px}
@@ -212,6 +213,24 @@ details.opts summary{cursor:pointer;font-weight:600;min-height:48px;display:flex
         </label>
       </div>
     </details>
+    <details class="opts" id="pmBox" open>
+      <summary>Klavier-Modus</summary>
+      <div class="ogrid">
+        <label>Klavier-Modus
+          <select id="pm"><option value="0">Aus</option><option value="1">An</option></select>
+        </label>
+        <label class="pmx">Pedal
+          <select id="pmPedal"><option value="chord">Bei Akkordwechsel</option><option value="bar">Je Takt</option><option value="off">Kein Pedal</option></select>
+        </label>
+        <label class="pmx">Linke Hand
+          <select id="pmLh"><option value="root">Liegender Grundton</option><option value="octave">Liegende Oktave</option><option value="off">Wie gespielt</option></select>
+        </label>
+        <label class="pmx">Rechte Hand
+          <select id="pmBlock"><option value="0">Wie gespielt</option><option value="1">Arpeggios als Griff</option></select>
+        </label>
+      </div>
+      <p class="info" id="pmHint">Gitarren-Arpeggios klingen auf dem Klavier ohne Pedal dünn und zerhackt. Der Klavier-Modus setzt Pedal, lässt links den Bass liegen und fasst auf Wunsch rechts gebrochene Akkorde zu Griffen zusammen.</p>
+    </details>
     <p id="status" role="status"></p>
   </section>
 
@@ -277,6 +296,16 @@ details.opts summary{cursor:pointer;font-weight:600;min-height:48px;display:flex
       <li>Shuffle oder Triolen im Text-Tab: Rhythmus auf „Triolen / Shuffle“ stellen. Guitar-Pro-Dateien bringen Triolen selbst mit.</li>
       <li>Auf iPad oder Handy über „Teilen“ → „Zum Home-Bildschirm“ als App ablegen. Nach dem ersten Öffnen klappt sie auch ohne Internet, etwa im Proberaum.</li>
       <li>„Link teilen“ packt Text-Tabs und Akkorde samt Einstellungen in einen Link, etwa für die Band-Gruppe. Der Inhalt steckt im Link selbst (hinter dem <code>#</code>) und wird nirgends hochgeladen. Guitar-Pro-Dateien und PDFs passen nicht hinein, die bitte als Datei schicken. Wer den Link öffnet, bekommt den Song als neuen Eintrag in seiner Songliste; nichts Eigenes wird ersetzt.</li>
+    </ul>
+  </div>
+  <div>
+    <h2>Klavier-Modus</h2>
+    <ul>
+      <li>Gitarren-Arpeggios klingen auf der Gitarre aus, auf dem Klavier ohne Pedal nicht. Der Klavier-Modus unter den Einstellungen bearbeitet die Stimme so, dass sie auf dem Klavier trägt und gut in der Hand liegt.</li>
+      <li>Pedal: bei jedem Akkordwechsel neu treten, spätestens an jedem Taktstrich, oder nur einmal je Takt. Die Zeichen stehen unter dem Bass-System, „Anhören“ spielt mit Pedal, das MusicXML enthält sie auch.</li>
+      <li>Linke Hand: statt der einzelnen Gitarren-Bassnoten ein liegender Grundton oder eine Oktave. Die übrigen Töne aus der linken Hand wandern in die rechte, tiefe eine Oktave höher.</li>
+      <li>Rechte Hand: gebrochene Akkorde wahlweise als ein Griff. Melodien mit Tonschritten und rhythmisch wiederholte Griffe bleiben, wie sie sind.</li>
+      <li>Akkordwechsel kommen aus den Akkordnamen über dem Tab, sonst aus den Basstönen. Akkord-Spuren behalten ihr Begleitmuster und bekommen nur das Pedal.</li>
     </ul>
   </div>
 </section>
@@ -1157,6 +1186,7 @@ function mergeTracks(list, o){
   const out=[]; let inN=0, outN=0;
   for(let i=0;i<nBars;i++){
     const hands={rh:[], lh:[]}; let ts=null, label=null, chords=null, rep=null;
+    const acc={}; // Hände mit Begleitmuster aus Akkord-Spuren (für den Klavier-Modus)
     for(const t of list){
       const b=t.bars[i-t.offset]; if(!b) continue;
       if(!ts && b.ts) ts=b.ts;
@@ -1180,6 +1210,7 @@ function mergeTracks(list, o){
         if(ms.length===1) t._last=parts.rh.length?'rh':'lh';
         for(const h of ['rh','lh']){
           if(!parts[h].length) continue;
+          if(ev.hand) acc[h]=true;
           insertSegment(hands[h], ev.on, Math.min(B, ev.on+ev.dur), reduceChord(parts[h], h, o.maxNotes, o.maxSpan), td, o.maxNotes, o.maxSpan);
         }
       }
@@ -1187,9 +1218,144 @@ function mergeTracks(list, o){
     const bar={ts, label, chords:(chords||[]).filter(c=>c.on<B-EPS), repStart:!!(rep&&rep.repStart), repEnd:!!(rep&&rep.repEnd), times:rep?(rep.times||0):0, alt:rep?(rep.alt||0):0,
       hands:{rh:fillRests(hands.rh,B), lh:fillRests(hands.lh,B)}};
     outN+=bar.hands.rh.reduce((a,e)=>a+e.midi.length,0)+bar.hands.lh.reduce((a,e)=>a+e.midi.length,0);
+    if(acc.rh||acc.lh) bar.acc=acc;
     out.push(bar);
   }
   return {bars:out, inN, outN};
+}
+
+/* ---------- Klavier-Modus ---------- */
+/* Gitarren-Arpeggios klingen auf der Gitarre aus, auf dem Klavier ohne Pedal nicht. Der Klavier-Modus setzt
+   Pedal, lässt links den Grundton liegen und fasst rechts auf Wunsch gebrochene Akkorde zu einem Griff zusammen.
+   pm: {pedal:'chord'|'bar'|'off', lh:'root'|'octave'|'off', block:bool}. Hände mit Begleitmuster aus einer
+   Akkord-Spur (bar.acc) bleiben, wie sie sind; Pedal bekommen sie trotzdem. */
+const sounding=bar=>[...bar.hands.rh, ...bar.hands.lh].filter(e=>e.midi.length);
+const inSeg=(evs,s)=>evs.filter(e=>e.on>=s.on-EPS && e.on<s.end-EPS);
+const toSegs=evs=>evs.filter(e=>e.midi.length).map(e=>({on:e.on, end:e.on+e.dur, midi:e.midi.slice(), tied:(e.tied||[]).slice()}));
+const segSpan=evs=>({on:Math.min(...evs.map(e=>e.on)), end:Math.max(...evs.map(e=>e.on+e.dur))});
+/* Abschnitte gleicher Harmonie in einem Takt. Mit Akkordnamen an den Namen. Ohne Namen beginnt ein neuer
+   Abschnitt nur, wenn neue Tonklassen dazukommen (Arpeggio-Töne und Wechselbass bleiben ein Akkord), und zwar
+   bei einem Griff mit neuem Basston unter G3 (Akkordwechsel, Powerchord-Riff), bei einem einzelnen Basston
+   tiefer als bisher oder einen Ganzton darüber (Basslauf), oder auf der Taktmitte, wenn dort der tiefste Ton
+   der zweiten Hälfte angeschlagen wird. */
+function harmonySegs(bar){
+  const B=bar.ts.num*4/bar.ts.den, evs=sounding(bar);
+  let cuts=[0];
+  if(bar.chords && bar.chords.length) cuts.push(...bar.chords.map(c=>c.on));
+  else {
+    const beat = bar.ts.den===8 && bar.ts.num%3===0 ? 1.5 : 4/bar.ts.den, half = B>=4-EPS ? Math.ceil(B/2-EPS) : null;
+    const pcs=list=>new Set(list.flatMap(e=>e.midi.map(m=>m%12)));
+    let bass=null, from=0;
+    for(let t=0;t<B-EPS;t+=beat){
+      const ns=inSeg(evs,{on:t, end:t+beat}); if(!ns.length) continue;
+      const low=Math.min(...ns.flatMap(e=>e.midi));
+      if(bass===null){ bass=low; continue; }
+      const had=pcs(inSeg(evs,{on:from, end:t})), fresh=list=>[...pcs(list)].some(p=>!had.has(p));
+      const newBass=m=>m<55 && m%12!==bass%12;
+      let cut=ns.find(e=>e.midi.length>1 && newBass(e.midi[0]) && fresh([e]));
+      if(!cut && newBass(low) && low<=bass+2 && fresh(ns)) cut=ns.find(e=>e.midi.includes(low));
+      if(cut){ cuts.push(cut.on); from=cut.on; bass=cut.midi[0]; continue; }
+      if(half!==null && Math.abs(t-half)<EPS){
+        const rest=inSeg(evs,{on:t, end:B}), low2=Math.min(...rest.flatMap(e=>e.midi));
+        if(low2%12!==bass%12 && evs.some(e=>Math.abs(e.on-t)<EPS && e.midi.includes(low2)) && fresh(rest)){ cuts.push(t); from=t; bass=low2; continue; }
+      }
+      if(low<bass) bass=low;
+    }
+  }
+  cuts=[...new Set(cuts.map(c=>Math.round(c*24)))].filter(c=>c>=0 && c<Math.round(B*24)).sort((a,b)=>a-b).map(c=>c/24);
+  return cuts.map((on,i)=>({on, end:i<cuts.length-1?cuts[i+1]:B}));
+}
+/* Ereignisse einer Hand nach Beginn ordnen und so kürzen, dass sie sich nicht überlappen */
+function noOverlap(segs){
+  segs.sort((a,b)=>a.on-b.on);
+  segs.forEach((g,i)=>{ if(i<segs.length-1) g.end=Math.min(g.end, segs[i+1].on); });
+  return segs.filter(g=>g.end-g.on>EPS);
+}
+/* Linke Hand: je Abschnitt ein liegender Grundton (E2 bis D#3) oder eine Oktave (Grundton C2 bis H2) statt der
+   einzelnen Bassnoten. Grundton ist der erste Basston des Abschnitts (beim Wechselbass also nicht die Quinte).
+   Die übrigen Töne der linken Hand wandern in die rechte, was unter E3 liegt, eine Oktave höher.
+   Tiefe Wiederholungen des Basstons entfallen. */
+function holdBass(bar, segs, mode, o){
+  const B=bar.ts.num*4/bar.ts.den, lh=bar.hands.lh.filter(e=>e.midi.length);
+  if(!lh.length) return;
+  const all=sounding(bar), rh=toSegs(bar.hands.rh), out=[];
+  for(const s of segs){
+    const ns=inSeg(lh,s); if(!ns.length) continue;
+    const pc=ns[0].midi[0]%12;
+    const root = mode==='octave' ? 36+((pc-36)%12+12)%12 : bassNote(pc);
+    const hold = mode==='octave' ? [root, root+12] : [root];
+    const sp=segSpan(inSeg(all,s));
+    out.push({on:sp.on, end:Math.min(s.end, sp.end), midi:hold, tied:[]});
+    for(const e of ns){
+      const up=[...new Set(e.midi.filter(m=>m>=52 || m%12!==pc).map(m=>{ while(m<52) m+=12; return m; }))].filter(m=>!hold.includes(m));
+      if(up.length) insertSegment(rh, e.on, e.on+e.dur, up.sort((a,b)=>a-b), [], o.maxNotes, o.maxSpan);
+    }
+  }
+  bar.hands.lh=fillRests(noOverlap(out), B);
+  bar.hands.rh=fillRests(noOverlap(rh), B);
+}
+/* Gebrochener Akkord: mehrere Anschläge mit verschiedenen Tönen, höchstens 4 Tonklassen und nur Sprünge
+   (bei 7 und mehr Anschlägen höchstens ein Tonschritt). Melodien oder derselbe Griff im Rhythmus bleiben. */
+function isBroken(ns){
+  if(ns.length<2 || new Set(ns.map(e=>e.midi.join())).size<2) return false;
+  const tops=ns.map(e=>e.midi[e.midi.length-1]); let steps=0;
+  for(let i=1;i<tops.length;i++){ const d=Math.abs(tops[i]-tops[i-1]); if(d===1||d===2) steps++; }
+  return steps*6<=tops.length-1 && new Set(ns.flatMap(e=>e.midi.map(m=>m%12))).size<=4;
+}
+function blockChords(bar, segs, o){
+  const B=bar.ts.num*4/bar.ts.den, rh=bar.hands.rh.filter(e=>e.midi.length);
+  if(!rh.length) return;
+  const all=sounding(bar), out=[];
+  for(const s of segs){
+    const ns=inSeg(rh,s);
+    if(!isBroken(ns)){ out.push(...toSegs(ns)); continue; }
+    const sp=segSpan(inSeg(all,s));
+    out.push({on:sp.on, end:Math.min(s.end, sp.end), midi:reduceChord(ns.flatMap(e=>e.midi), 'rh', o.maxNotes, o.maxSpan), tied:[]});
+  }
+  bar.hands.rh=fillRests(noOverlap(out), B);
+}
+/* Pedal je Abschnitt: treten beim ersten Anschlag, heben beim nächsten Treten oder wenn der letzte Ton endet */
+function pedalSpans(bar, segs){
+  const B=bar.ts.num*4/bar.ts.den, all=sounding(bar), ps=[];
+  for(const s of segs){ const ns=inSeg(all,s); if(ns.length) ps.push(segSpan(ns)); }
+  return ps.map((p,i)=>({on:p.on, off:Math.min(i<ps.length-1?ps[i+1].on:B, p.end, B)}));
+}
+function pianoMode(bars, o, pm){
+  for(const bar of bars){
+    const B=bar.ts.num*4/bar.ts.den, segs=harmonySegs(bar), acc=bar.acc||{};
+    if(pm.lh && pm.lh!=='off' && !acc.lh && o.split<128) holdBass(bar, segs, pm.lh, o);
+    if(pm.block && !acc.rh) blockChords(bar, segs, o);
+    bar.pedal = pm.pedal && pm.pedal!=='off' ? pedalSpans(bar, pm.pedal==='bar' ? [{on:0, end:B}] : segs) : [];
+  }
+  return bars;
+}
+/* Pedalzeichen je Takt: [{t, type:'start'|'change'|'stop'}]. Heben und sofort wieder treten ist ein Wechsel. */
+function pedalMarks(bars){
+  const len=b=>b.ts.num*4/b.ts.den;
+  return bars.map((bar,i)=>{
+    const P=bar.pedal||[], out=[], pb=bars[i-1], nb=bars[i+1];
+    const pl=pb && pb.pedal && pb.pedal[pb.pedal.length-1], nf=nb && nb.pedal && nb.pedal[0];
+    P.forEach((p,k)=>{
+      const joined = k>0 ? Math.abs(P[k-1].off-p.on)<EPS : p.on<EPS && !!pl && Math.abs(pl.off-len(pb))<EPS;
+      out.push({t:p.on, type:joined?'change':'start'});
+      const goesOn = k<P.length-1 ? Math.abs(P[k+1].on-p.off)<EPS : Math.abs(p.off-len(bar))<EPS && !!nf && nf.on<EPS;
+      if(!goesOn) out.push({t:p.off, type:'stop'});
+    });
+    return out;
+  });
+}
+/* Beim Anhören: ein Ton klingt, solange das Pedal unten ist */
+function pedalHold(bar, on, end){
+  const p=(bar.pedal||[]).find(p=>on>=p.on-EPS && on<p.off-EPS);
+  return p ? Math.max(end, p.off) : end;
+}
+function pedalXml(marks, at, len, DIV){
+  let s='';
+  while(marks.length && marks[0].t<at+len-EPS){
+    const m=marks.shift(), off=Math.max(0, Math.round((m.t-at)*DIV));
+    s+=`<direction placement="below"><direction-type><pedal type="${m.type}" line="yes"${m.type==='start'?' sign="yes"':''}/></direction-type>${off?`<offset>${off}</offset>`:''}<staff>2</staff></direction>\n`;
+  }
+  return s;
 }
 
 /* ---------- Notenwerte ---------- */
@@ -1227,6 +1393,7 @@ const XTYPE={w:'whole',h:'half',q:'quarter','8':'eighth','16':'16th','32':'32nd'
 const xmlEsc=s=>String(s).replace(/[<&>"]/g,c=>({'<':'&lt;','&':'&amp;','>':'&gt;','"':'&quot;'}[c]));
 function buildMusicXML(S, title){
   const {bars, fifths, o}=S; const DIV=24;
+  const PM=pedalMarks(bars);
   let x='<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE score-partwise PUBLIC "-//Recordare//DTD MusicXML 3.1 Partwise//EN" "http://www.musicxml.org/dtds/partwise.dtd">\n<score-partwise version="3.1">\n';
   if(title) x+=`<work><work-title>${xmlEsc(title)}</work-title></work>\n`;
   x+='<part-list><score-part id="P1"><part-name>Klavier</part-name></score-part></part-list>\n<part id="P1">\n';
@@ -1245,7 +1412,9 @@ function buildMusicXML(S, title){
       const items=[];
       bar.hands[staff===1?'rh':'lh'].forEach(ev=>{ const parts=splitDur(ev.dur, ev.on); parts.forEach((p,pi)=>items.push({ev, p, pi, n:parts.length})); });
       const marks=tupletMarks(items.map(it=>({trip:!!it.p[3], u:Math.round(it.p[0]*24)})));
+      const pq=staff===2 ? PM[bi].slice() : []; let at=0;
       items.forEach(({ev, p:[v,code,dots,trip], pi, n},ii)=>{
+        if(pq.length) x+=pedalXml(pq, at, v, DIV); at+=v;
         const d=Math.round(v*DIV), dot=dots?'<dot/>':'', mk=marks[ii];
         const tm=trip?'<time-modification><actual-notes>3</actual-notes><normal-notes>2</normal-notes></time-modification>':'';
         const tup=(mk&1?'<tuplet type="start"/>':'')+(mk&2?'<tuplet type="stop"/>':'');
@@ -1256,6 +1425,7 @@ function buildMusicXML(S, title){
           x+=`<note>${mi?'<chord/>':''}<pitch><step>${sp.step}</step>${sp.alter?`<alter>${sp.alter}</alter>`:''}<octave>${sp.oct}</octave></pitch><duration>${d}</duration>${tE?'<tie type="stop"/>':''}${tS?'<tie type="start"/>':''}<voice>${staff}</voice><type>${XTYPE[code]}</type>${dot}${tm}<staff>${staff}</staff>${nt?`<notations>${nt}</notations>`:''}</note>\n`;
         });
       });
+      if(pq.length) x+=pedalXml(pq, at, Infinity, DIV);
     });
     const end=bi===bars.length-1;
     if(bar.repEnd || altStop || end) x+=`<barline location="right">${bar.repEnd||end?'<bar-style>light-heavy</bar-style>':''}${altStop?`<ending number="${altNums(bar.alt).join(',')}" type="${bar.repEnd?'stop':'discontinue'}"/>`:''}${bar.repEnd?`<repeat direction="backward"${bar.times>2?` times="${bar.times}"`:''}/>`:''}</barline>\n`;
@@ -1888,6 +2058,7 @@ function render(){
   stopPlay();
   try{
     const o=opts();
+    const pm=pianoOpts();
     const act=tracks.filter(t=>t.active);
     const list=act.map(t=>{ let bars=trackBars(t,o); if(o.repeats==='expand') bars=expandBars(bars); return {bars, role:t.role, offset:t.offset}; });
     tracks.filter(t=>!t.active).forEach(t=>{ try{ trackBars(t,o); }catch(e){} });
@@ -1902,6 +2073,7 @@ function render(){
     if(!act.length){ lastScore=null; drawScore(false); setButtons(false); setStatus(tracks.length?'Alle Spuren sind ausgeschaltet.':''); return; }
     const {bars, inN, outN}=mergeTracks(list, o);
     barSrc=barSources(list, bars.length).map(a=>a.map(x=>Object.assign(x,{t:act[x.k]})).filter(x=>x.t.kind==='text'||x.t.kind==='pdf'));
+    if(pm) pianoMode(bars, o, pm);
     const all=bars.flatMap(b=>[...b.hands.rh, ...b.hands.lh].flatMap(e=>e.midi));
     if(!all.length){ lastScore=null; drawScore(false); setButtons(false); setStatus('Noch keine Töne erkannt.', true); return; }
     const fifths=o.key==='auto' ? detectKey(all) : +o.key;
@@ -1930,6 +2102,7 @@ function drawScore(forPrint){
   const S=lastScore;
   if(!S){ box.innerHTML='<p class="ph">Hier erscheinen die Klaviernoten.</p>'; return; }
   const {bars, fifths, o}=S;
+  const PM=bars.some(b=>b.pedal && b.pedal.length) ? pedalMarks(bars) : null;
   const title=$('title').value.trim();
   if(title){ const h=document.createElement('h2'); h.textContent=title; box.appendChild(h); }
   const sub=document.createElement('div'); sub.className='sub';
@@ -1953,6 +2126,7 @@ function drawScore(forPrint){
     const tsX=tsShow.map((v,i)=>i>0&&v?26:0);
     const mw=(W-8-extra-tsX.reduce((a,b)=>a+b,0))/per;
     let x=4, tTop=0, bBot=0; const marks=[];
+    const ped={list:[], low:0};
     chunk.forEach((bar,i)=>{
       const gi=base+i, w=mw+(i===0?extra:0)+tsX[i], isLast=gi===bars.length-1;
       const ts=new VF.Stave(x,TY,w), bs=new VF.Stave(x,BY,w);
@@ -2010,6 +2184,7 @@ function drawScore(forPrint){
       [...tn, ...bn].forEach(n=>{ if(!beamed.has(n) && !n.isRest() && typeof n.autoStem==='function') n.autoStem(); });
       new VF.Formatter().joinVoices([tv]).joinVoices([bv]).format([tv,bv], Math.max(40, ts.getNoteEndX()-start-12));
       tv.draw(ctx,ts); bv.draw(ctx,bs);
+      if(PM && PM[gi].length) pedalAnchors(PM[gi], bar, bs, bn, x+w, ped);
       beams.forEach(b=>b.setContext(ctx).draw());
       tuplets.forEach(t=>t.setContext(ctx).draw());
       ties.forEach(([a,b,n])=>{ const idx=[...Array(n).keys()]; new VF.StaveTie({first_note:a, last_note:b, first_indices:idx, last_indices:idx}).setContext(ctx).draw(); });
@@ -2040,6 +2215,7 @@ function drawScore(forPrint){
       marks.push({gi, x, w});
       x+=w;
     });
+    if(ped.list.length) drawPedal(ctx, ped, x);
     const svg=div.querySelector('svg');
     let y0=0, h=400;
     try{ const bb=svg.getBBox(); y0=Math.floor(bb.y-8); h=Math.ceil(bb.height+16); }catch(e){}
@@ -2049,6 +2225,35 @@ function drawScore(forPrint){
     marks.forEach(m=>{ layout[m.gi]={div, l:m.x/W*100, w:m.w/W*100, t:(t0-y0)/h*100, h:(t1-t0)/h*100}; });
   }
   if(!forPrint) syncBarUI(reopen);
+}
+/* Pedalzeichen unter dem Bass-System (Klavier-Modus): „Ped.“, durchgezogene Linie, Kerbe beim Wechsel.
+   Gesammelt wird je Zeile, damit die Linie über die Taktstriche läuft. */
+function pedalAnchors(marks, bar, bs, bn, endX, ped){
+  const B=bar.ts.num*4/bar.ts.den;
+  bn.forEach(n=>{ try{ const bb=n.getBoundingBox(); if(bb) ped.low=Math.max(ped.low, bb.getY()+bb.getH()-bs.getYForLine(4)); }catch(e){} });
+  marks.forEach(m=>{
+    let px=null;
+    for(const h of ['lh','rh']){ const e=bar.hands[h].find(e=>Math.abs(e.on-m.t)<EPS && e._vf); if(e){ px=e._vf.getAbsoluteX(); break; } }
+    if(px===null) px = m.t>=B-EPS ? endX-6 : bs.getNoteStartX()+(endX-bs.getNoteStartX())*m.t/B;
+    ped.list.push({x:px, type:m.type, bs});
+  });
+}
+function drawPedal(ctx, ped, endX){
+  const pn=[], anchor=(x,bs)=>({x, getAbsoluteX(){ return this.x; }, checkStave:()=>bs});
+  ped.list.forEach(p=>{
+    const down=pn.length%2===1, a=anchor(p.x, p.bs);
+    if(p.type==='change' && down) pn.push(a,a);
+    else if(p.type==='stop' ? down : !down) pn.push(a);
+  });
+  if(pn.length%2===1) pn.push(anchor(endX-6, ped.list[ped.list.length-1].bs));
+  // VexFlow verlangt aufsteigende Punkte: nach „Ped.“ etwa 26 px Platz, nach einer Kerbe 5 px
+  let e=-Infinity;
+  pn.forEach((a,k)=>{ if(a.x<e) a.x=e; e = k%2===0 ? a.x+(pn[k-1]===a?5:26) : a.x+(pn[k+1]===a?-5:0); });
+  try{
+    const pm=new VF.PedalMarking(pn); pm.setType(VF.PedalMarking.type.MIXED);
+    pm.setLine(Math.max(0, Math.ceil((ped.low-11)/10)));
+    pm.setContext(ctx).draw();
+  }catch(err){ console.warn('Pedalzeichen:', err); }
 }
 
 /* ---------- Anhören ---------- */
@@ -2087,7 +2292,7 @@ function startPlay(){
   for(const bi of order){
     const bar=bars[bi]; marks.push({t, bi});
     for(const h of ['rh','lh']) for(const ev of bar.hands[h]) for(const m of ev.midi){
-      const st=t+ev.on*q, en=st+ev.dur*q, key=h+m, pv=last[key];
+      const st=t+ev.on*q, en=t+pedalHold(bar, ev.on, ev.on+ev.dur)*q, key=h+m, pv=last[key];
       if(ev.tied.includes(m) && pv && Math.abs(pv.en-st)<0.02){ pv.en=en; continue; }
       const n={m, st, en}; notes.push(n); last[key]=n;
     }
@@ -2604,6 +2809,15 @@ window.addEventListener('afterprint',()=>{ if(lastScore) drawScore(false); });
 let lastW=0;
 const ro=new ResizeObserver(()=>{ const w=$('score').clientWidth; if(Math.abs(w-lastW)>8){ lastW=w; if(lastScore && !play) drawScore(false); } });
 ro.observe($('score'));
+
+/* ---------- Klavier-Modus ---------- */
+function pianoOpts(){
+  const on=$('pm').value==='1';
+  document.querySelectorAll('.pmx').forEach(l=>{ l.style.display=on?'':'none'; });
+  $('pmBox').querySelector('summary').textContent='Klavier-Modus'+(on?' · an':'');
+  return on ? {pedal:$('pmPedal').value, lh:$('pmLh').value, block:$('pmBlock').value==='1'} : null;
+}
+['pm','pmPedal','pmLh','pmBlock'].forEach(id=>{ OPT_IDS.push(id); $(id).addEventListener('change',render); });
 
 /* ---------- Start ---------- */
 if(!VF){ setStatus('Die Notensatz-Bibliothek konnte nicht geladen werden. Bitte Internetverbindung prüfen und neu laden.', true); }
