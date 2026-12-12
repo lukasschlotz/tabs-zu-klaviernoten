@@ -375,5 +375,145 @@ And so it goes`);
   eq(sh.count, 3);
 });
 
+/* ---------- MIDI-Export ---------- */
+// Kleiner Leser für Standard-MIDI-Dateien, unabhängig von der Seite
+function readMidi(bytes) {
+  const d = Buffer.from(bytes); let p = 0;
+  const str = n => { const s = d.toString('latin1', p, p + n); p += n; return s; };
+  const u32 = () => { const v = d.readUInt32BE(p); p += 4; return v; };
+  const u16 = () => { const v = d.readUInt16BE(p); p += 2; return v; };
+  const vlq = () => { let v = 0, b; do { b = d[p++]; v = v * 128 + (b & 127); } while (b & 128); return v; };
+  if (str(4) !== 'MThd') throw new Error('Kopf beginnt nicht mit MThd');
+  const head = { len: u32(), format: u16(), ntrks: u16(), ppq: u16() };
+  const tracks = [];
+  for (let i = 0; i < head.ntrks; i++) {
+    if (str(4) !== 'MTrk') throw new Error('Spur ' + i + ' beginnt nicht mit MTrk');
+    const stop = u32() + p, evs = [], deltas = []; let t = 0, rs = 0;
+    while (p < stop) {
+      const dt = vlq(); deltas.push(dt); t += dt;
+      let st = d[p]; if (st & 0x80) p++; else st = rs;
+      if (st === 0xff) { const type = d[p++], n = vlq(); evs.push({ t, meta: type, data: [...d.subarray(p, p + n)] }); p += n; }
+      else if (st === 0xf0 || st === 0xf7) p += vlq();
+      else { rs = st; const n = (st & 0xe0) === 0xc0 ? 1 : 2; evs.push({ t, st: st & 0xf0, ch: st & 15, data: [...d.subarray(p, p + n)] }); p += n; }
+    }
+    if (p !== stop) throw new Error('Spurlänge von Spur ' + i + ' stimmt nicht');
+    const last = evs[evs.length - 1];
+    if (!last || last.meta !== 0x2f) throw new Error('Spur ' + i + ' endet nicht mit End-of-Track');
+    tracks.push({ evs, deltas, end: last.t });
+  }
+  if (p !== d.length) throw new Error('Daten nach der letzten Spur');
+  return Object.assign(head, { tracks });
+}
+const metaOf = (tr, type) => tr.evs.filter(e => e.meta === type);
+const txt = e => String.fromCharCode(...e.data);
+// Note-On/Off zu Noten paaren; wirft bei Off ohne On oder doppeltem On
+function midiNotes(tr) {
+  const open = {}, out = [];
+  for (const e of tr.evs) {
+    if (e.st === 0x90 && e.data[1] > 0) {
+      const k = e.ch + ':' + e.data[0];
+      if (open[k]) throw new Error(`Note ${k} bei Tick ${e.t} noch nicht beendet`);
+      open[k] = e;
+    } else if (e.st === 0x80 || (e.st === 0x90 && e.data[1] === 0)) {
+      const k = e.ch + ':' + e.data[0], on = open[k];
+      if (!on) throw new Error(`Note-Off ohne Note-On: ${k} bei Tick ${e.t}`);
+      out.push({ ch: e.ch, m: e.data[0], st: on.t, en: e.t, vel: on.data[1] }); delete open[k];
+    }
+  }
+  if (Object.keys(open).length) throw new Error('Nicht beendete Noten: ' + Object.keys(open).join(', '));
+  return out.sort((a, b) => a.st - b.st || a.m - b.m);
+}
+function exampleScore(repeats) {
+  const { r } = bars(A.EXAMPLE);
+  const o = Object.assign({}, O, { repeats, chords: true, sections: true });
+  let b = r.bars; if (repeats === 'expand') b = A.expandBars(b);
+  return { bars: A.mergeTracks([{ bars: b, role: 'auto', offset: 0 }], o).bars, fifths: 1, o };
+}
+const ev4 = (on, dur, ...midi) => ({ on, dur, midi, tied: [] });
+
+test('MIDI: Kopf MThd, Format 1, eine Spur je Hand, Tempo, Taktart, Tonart', () => {
+  const f = readMidi(A.buildMidi(exampleScore('signs'), 'Über & Co', 120));
+  eq([f.len, f.format, f.ntrks, f.ppq], [6, 1, 3, 960], 'Kopf');
+  if (f.ntrks < 2) throw new Error('weniger als 2 Spuren');
+  const [c, rh, lh] = f.tracks;
+  eq(metaOf(c, 0x03).map(txt), ['Ueber & Co'], 'Titel ohne Umlaute');
+  eq([metaOf(rh, 0x03).map(txt), metaOf(lh, 0x03).map(txt)], [['Rechte Hand'], ['Linke Hand']], 'Spurnamen');
+  eq(metaOf(c, 0x51).map(e => e.t + ':' + ((e.data[0] << 16) | (e.data[1] << 8) | e.data[2])), ['0:500000'], 'Tempo 120 = 500000 µs je Viertel');
+  eq(metaOf(c, 0x58).map(e => e.t + ':' + e.data.join(',')), ['0:4,2,24,8'], 'Taktart 4/4');
+  eq(metaOf(c, 0x59).map(e => e.data.join(',')), ['1,0'], 'Tonart G-Dur');
+  eq(metaOf(c, 0x06).map(e => e.t / 3840 + ':' + txt(e)), ['0:Intro', '4:Intro', '8:Strophe', '12:Strophe', '16:Schluss'], 'Abschnitte als Marker');
+  eq([rh, lh].map(tr => tr.evs.filter(e => e.st === 0xc0).map(e => e.ch + ':' + e.data[0]).join()), ['0:0', '1:0'], 'Klavier, rechts Kanal 1, links Kanal 2');
+  eq([...new Set(midiNotes(rh).map(n => n.ch))].concat([...new Set(midiNotes(lh).map(n => n.ch))]), [0, 1], 'Kanäle der Noten');
+});
+
+test('MIDI: Delta-Zeiten, Note-On/Off-Paare und Gesamtlänge mit ausgeschriebenen Wiederholungen', () => {
+  const S = exampleScore('signs'), f = readMidi(A.buildMidi(S, 'Test', 96));
+  const [, rh, lh] = f.tracks, BAR = 4 * 960;
+  eq(A.playOrder(S.bars).length, 17, 'gespielte Takte');
+  eq(f.tracks.map(tr => tr.end), [17 * BAR, 17 * BAR, 17 * BAR], 'alle Spuren enden nach 17 Takten');
+  const L = midiNotes(lh), R = midiNotes(rh);
+  eq(L.slice(0, 8).map(n => n.st + '-' + n.en + ':' + A.noteName(n.m)).join(' '),
+    '0-480:E2 480-960:H2 960-1440:E3 1440-1920:G3 1920-2400:H3 2400-2880:G3 2880-3360:E3 3360-3840:H2', 'erster Takt links');
+  eq(lh.deltas.slice(0, 6), [0, 0, 0, 480, 0, 480], 'Delta-Zeiten: Name, Klang, Note-On, Off+On …');
+  eq(L.filter(n => n.st >= 4 * BAR && n.st < 5 * BAR).map(n => n.st - 4 * BAR + ':' + n.m), L.filter(n => n.st < BAR).map(n => n.st + ':' + n.m), 'Wiederholung: Takt 5 = Takt 1');
+  const count = A.playOrder(S.bars).reduce((a, i) => a + S.bars[i].hands.rh.reduce((s, e) => s + e.midi.length, 0) + S.bars[i].hands.lh.reduce((s, e) => s + e.midi.length, 0), 0);
+  eq(R.length + L.length, count, 'jede Note einmal, mit Note-Off');
+  for (const tr of [rh, lh]) {
+    const ons = tr.evs.filter(e => e.st === 0x90).length, offs = tr.evs.filter(e => e.st === 0x80).length;
+    eq(ons, offs, 'gleich viele Note-On und Note-Off');
+  }
+  if ([...R, ...L].some(n => n.en <= n.st || n.vel < 1)) throw new Error('Note ohne Länge oder ohne Anschlag');
+  eq(Buffer.from(A.buildMidi(exampleScore('expand'), 'Test', 96)).equals(Buffer.from(A.buildMidi(S, 'Test', 96))), true, 'ausgeschriebene Wiederholungen ergeben dieselbe Datei');
+});
+
+test('MIDI: Triolen genau, Haltebögen zusammengezogen, Taktwechsel', () => {
+  const S = { fifths: -3, o: { sections: true }, bars: [
+    { ts: { num: 4, den: 4 }, label: null, hands: { rh: [ev4(0, 1 / 3, 72), ev4(1 / 3, 1 / 3, 74), ev4(2 / 3, 1 / 3, 76), ev4(1, 1 / 6, 77), ev4(7 / 6, 1 / 6, 79), ev4(8 / 6, 1 / 6, 81), ev4(1.5, 2.5, 84)], lh: [ev4(0, 4, 48, 55)] } },
+    { ts: { num: 6, den: 8 }, label: 'Bridge', hands: { rh: [Object.assign(ev4(0, 1.5, 84), { tied: [84] }), ev4(1.5, 1.5, 83)], lh: [ev4(0, 3, 48)] } },
+    { ts: { num: 3, den: 4 }, label: null, hands: { rh: [ev4(0, 3)], lh: [ev4(0, 1, 36)] } }
+  ] };
+  const f = readMidi(A.buildMidi(S, '', 60));
+  const [c, rh, lh] = f.tracks;
+  eq(midiNotes(rh).map(n => n.st + '-' + n.en).join(' '), '0-320 320-640 640-960 960-1120 1120-1280 1280-1440 1440-5280 5280-6720', 'Triolen in Ticks, c‴ über den Taktstrich gebunden');
+  eq(midiNotes(lh).map(n => n.st + '-' + n.en + ':' + n.m).join(' '), '0-3840:48 0-3840:55 3840-6720:48 6720-7680:36', 'links: gleiche Taste neu angeschlagen, keine Bindung');
+  eq(metaOf(c, 0x58).map(e => e.t + ':' + e.data.join(',')), ['0:4,2,24,8', '3840:6,3,36,8', '6720:3,2,24,8'], 'Taktwechsel 4/4, 6/8, 3/4');
+  eq(metaOf(c, 0x59).map(e => e.data.join(',')), ['253,0'], 'Es-Dur: drei b');
+  eq(metaOf(c, 0x51).map(e => (e.data[0] << 16) | (e.data[1] << 8) | e.data[2]), [1000000], 'Tempo 60');
+  eq(metaOf(c, 0x03).map(txt), ['Klaviernoten'], 'Ersatztitel');
+  eq(f.tracks.map(tr => tr.end), [9600, 9600, 9600], 'Gesamtlänge 4/4 + 6/8 + 3/4 = 3840 + 2880 + 2880, auch mit Pause am Ende');
+  eq(metaOf(readMidi(A.buildMidi(Object.assign({}, S, { o: { sections: false } }), '', 60)).tracks[0], 0x06).length, 0, 'Abschnitte ausgeblendet: keine Marker');
+});
+
+if (AT) test('MIDI mit alphaTab gegengelesen: dieselben Töne zur selben Zeit wie aus dem MusicXML', () => {
+  const S = exampleScore('signs');
+  const s = new AT.Settings();
+  const score = AT.importer.ScoreLoader.loadScoreFromBytes(new TextEncoder().encode(A.buildMusicXML(S, 'Gegenprobe')), s);
+  const mf = new AT.midi.MidiFile();
+  new AT.midi.MidiFileGenerator(score, s, new AT.midi.AlphaSynthMidiFileHandler(mf)).generate();
+  eq(mf.division, 960, 'alphaTab rechnet auch mit 960 Ticks');
+  const theirs = mf.events.filter(e => e.type === AT.midi.MidiEventType.NoteOn).map(e => e.tick + ':' + e.noteKey).sort();
+  const f = readMidi(A.buildMidi(S, 'Gegenprobe', 120));
+  const ours = [...midiNotes(f.tracks[1]), ...midiNotes(f.tracks[2])].map(n => n.st + ':' + n.m).sort();
+  eq(ours.length, theirs.length, 'Anzahl Töne');
+  eq(ours, theirs, 'Töne und Zeitpunkte');
+});
+
+if (AT) test('MIDI: Guitar-Pro-Triolen und -Tempo, mit alphaTab gegengelesen', () => {
+  const res = A.readGp(gpFromTex('\\tempo 140\n.\n\\track "Gitarre"\n\\staff {tabs}\n:8 0.6{tu 3} 2.5{tu 3} 2.4{tu 3} :4 0.3 :2 0.2 | :16 0.3{tu 3} 0.3{tu 3} 0.3{tu 3} 0.3{tu 3} 0.3{tu 3} 0.3{tu 3} :4 2.4 :2 0.2'), AT);
+  eq(res.tempo, 140, 'Tempo aus der Datei');
+  const o = Object.assign({}, O, { repeats: 'signs' });
+  const S = { bars: A.mergeTracks([{ bars: res.tracks[0].bars, role: 'lh', offset: 0 }], o).bars, fifths: 0, o };
+  const f = readMidi(A.buildMidi(S, res.title, res.tempo));
+  eq(metaOf(f.tracks[0], 0x51).map(e => (e.data[0] << 16) | (e.data[1] << 8) | e.data[2]), [Math.round(60e6 / 140)], 'Tempo 140');
+  eq(midiNotes(f.tracks[2]).slice(0, 3).map(n => n.st + '-' + n.en).join(' '), '0-320 320-640 640-960', 'Achteltriolen');
+  eq(midiNotes(f.tracks[2]).slice(5, 11).map(n => n.st - 3840).join(' '), '0 160 320 480 640 800', 'Sechzehnteltriolen');
+  const s = new AT.Settings();
+  const score = AT.importer.ScoreLoader.loadScoreFromBytes(new TextEncoder().encode(A.buildMusicXML(S, 'GP')), s);
+  const mf = new AT.midi.MidiFile();
+  new AT.midi.MidiFileGenerator(score, s, new AT.midi.AlphaSynthMidiFileHandler(mf)).generate();
+  eq(midiNotes(f.tracks[2]).map(n => n.st + ':' + n.m), mf.events.filter(e => e.type === AT.midi.MidiEventType.NoteOn).map(e => e.tick + ':' + e.noteKey), 'gleiche Töne wie alphaTab');
+  require('fs').writeFileSync(require('path').join(require('os').tmpdir(), 'tabklavier-triolen.mid'), A.buildMidi(S, 'Triolen', res.tempo));
+});
+
 console.log(`\n${passed} bestanden, ${failed} fehlgeschlagen`);
 process.exit(failed ? 1 : 0);
