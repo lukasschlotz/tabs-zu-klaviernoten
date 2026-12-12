@@ -53,8 +53,10 @@ button:hover{border-color:var(--acc)}
 <p>Die Seite liegt bei GitHub Pages, einem Dienst der GitHub, Inc. (USA). Beim Aufruf verarbeitet GitHub technisch notwendige Daten wie deine IP-Adresse, den Zeitpunkt, die aufgerufene Datei und die Browserkennung, um die Seite auszuliefern. Nach eigener Angabe speichert GitHub die IP-Adresse der Besucher aus Sicherheitsgründen. Dabei können Daten in die USA übertragen werden. Rechtsgrundlage ist Art. 6 Abs. 1 lit. f DSGVO: das berechtigte Interesse, die Seite sicher und zuverlässig bereitzustellen. Ich selbst erhalte von diesen Daten nichts. Näheres in der <a href="https://docs.github.com/de/site-policy/privacy-policies/github-general-privacy-statement" target="_blank" rel="noopener">Datenschutzerklärung von GitHub</a>.</p>
 
 <h3>Was in deinem Browser bleibt</h3>
-<p>Damit deine Tabs und Einstellungen beim nächsten Besuch wieder da sind, speichert die Seite sie im lokalen Speicher deines Browsers (localStorage). Sie werden nicht übertragen. Guitar-Pro-Dateien und PDFs werden nur in deinem Browser gelesen, auch das Vorspielen läuft dort.</p>
-<p><button id="clear" type="button">Gespeicherte Eingaben löschen</button><span class="ok" id="ok" role="status"></span></p>
+<p>Damit deine Songs beim nächsten Besuch wieder da sind, speichert die Seite sie im lokalen Speicher deines Browsers (localStorage): je Song den Titel, die eingefügten Tabs und Akkorde, die Einstellungen und den Zeitpunkt der letzten Änderung. Geladene Guitar-Pro-Dateien und Tab-PDFs bis 600 KB liegen dort als Kopie. Nichts davon wird übertragen. Die Dateien werden nur in deinem Browser gelesen, auch das Vorspielen läuft dort.</p>
+<p>„Sichern als Datei“ legt eine Datei mit allen Songs auf deinem Gerät ab, sie wird nicht hochgeladen. Für den Betrieb ohne Internet hält der Browser außerdem eine Kopie der Seite, der Schriften und der Bibliotheken vor; darin stehen keine Eingaben.</p>
+<p>Einzelne Songs löschst du in der Songliste. Der Knopf hier löscht alle gespeicherten Songs und Dateien in diesem Browser. Dasselbe erreichst du, wenn du in den Einstellungen des Browsers die Websitedaten dieser Seite löschst.</p>
+<p><button id="clear" type="button">Alle gespeicherten Songs löschen</button><span class="ok" id="ok" role="status"></span></p>
 
 <h3>Deine Rechte</h3>
 <p>Du hast das Recht auf Auskunft, Berichtigung, Löschung, Einschränkung der Verarbeitung und Widerspruch (Art. 15 bis 21 DSGVO). Außerdem kannst du dich bei einer Datenschutz-Aufsichtsbehörde beschweren, etwa beim Landesbeauftragten für den Datenschutz und die Informationsfreiheit Baden-Württemberg.</p>
@@ -72,10 +74,24 @@ button:hover{border-color:var(--acc)}
 <p class="small">Stand: Dezember 2026</p>
 </main>
 <script>
-document.getElementById('clear').addEventListener('click',()=>{
+// Zwei Klicks: erst nachfragen, dann alle Schlüssel der Seite (tabklavier.*) entfernen. Andere Seiten auf derselben Adresse bleiben unberührt.
+const clear=document.getElementById('clear'), ok=document.getElementById('ok');
+let armed=null;
+clear.addEventListener('click',()=>{
+  if(!armed){
+    let n=0; try{ n=(JSON.parse(localStorage.getItem('tabklavier.songs')||'{}').songs||[]).length; }catch(e){}
+    clear.textContent='Ja, alles löschen';
+    ok.textContent=(n ? `${n} ${n===1?'Song wird':'Songs werden'}` : 'Die gespeicherten Eingaben werden')+' endgültig gelöscht. Zum Bestätigen noch einmal klicken.';
+    armed=setTimeout(()=>{ armed=null; clear.textContent='Alle gespeicherten Songs löschen'; ok.textContent=''; }, 8000);
+    return;
+  }
+  clearTimeout(armed); armed=null; clear.textContent='Alle gespeicherten Songs löschen';
   let msg='Gelöscht.';
-  try{ localStorage.removeItem('tabklavier.v1'); }catch(e){ msg='Der Browser lässt das hier nicht zu.'; }
-  document.getElementById('ok').textContent=msg;
+  try{
+    const keys=[]; for(let i=0;i<localStorage.length;i++){ const k=localStorage.key(i); if(k && k.startsWith('tabklavier.')) keys.push(k); }
+    keys.forEach(k=>localStorage.removeItem(k));
+  }catch(e){ msg='Der Browser lässt das hier nicht zu.'; }
+  ok.textContent=msg;
 });
 </script>
 </body>

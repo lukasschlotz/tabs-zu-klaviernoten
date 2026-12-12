@@ -589,5 +589,97 @@ if (AT) test('MIDI: Guitar-Pro-Triolen und -Tempo, mit alphaTab gegengelesen', (
   require('fs').writeFileSync(require('path').join(require('os').tmpdir(), 'tabklavier-triolen.mid'), A.buildMidi(S, 'Triolen', res.tempo));
 });
 
+/* ---------- Songliste ---------- */
+const OLD = JSON.stringify({
+  s: { title: 'Wonderwall', bpm: '87', time: '4/4', transpose: 2, split: '60' },
+  t: [{ kind: 'text', name: 'Gitarre 2', text: 'e|--3--|', tuningSel: 'auto', capo: 2, capoAuto: false, octave: 0, offset: 0, role: 'auto', roleTouched: false, active: true, example: false, pattern: 'beats', chordLen: '1' },
+    { kind: 'chords', name: 'Akkorde', text: 'Em G D A7sus4', active: false }]
+});
+
+test('Alter Einzelstand wird zum ersten Song', () => {
+  const lib = A.migrateLegacy(OLD, 1700000000000, 'sA');
+  eq(lib.cur, 'sA');
+  eq(lib.songs.length, 1);
+  eq(lib.songs[0].changed, 1700000000000);
+  eq(A.songName(lib.songs[0].state), 'Wonderwall');
+  eq(lib.songs[0].state.s.transpose, '2', 'Zahlen werden wie Formularwerte zu Text');
+  eq(lib.songs[0].state.t.map(t => t.kind + ':' + t.name), ['text:Gitarre 2', 'chords:Akkorde']);
+  eq(lib.songs[0].state.t[0].capo, 2);
+  eq([A.migrateLegacy(null, 1, 'x'), A.migrateLegacy('kaputt{', 1, 'x'), A.migrateLegacy('{"t":[]}', 1, 'x')], [null, null, null], 'nichts Brauchbares');
+});
+
+test('Zustand prüfen: Laufzeitwerte und falsche Typen fliegen raus', () => {
+  const st = A.normState({ s: { title: 'X', bpm: 90, bad: { a: 1 }, nan: NaN }, t: [
+    { kind: 'text', text: 'e|-0-|', id: 7, parsedFor: 'e|-0-|', missing: 'x', capo: '3', active: true, extra: 'bleibt', obj: { x: 1 } },
+    { kind: 'virus', text: 'nein' }, null, 'Text',
+    { kind: 'gp', name: 'Lead', file: 'song.gp', fileId: 'f1-2', part: 1 }] });
+  eq(st.s, { title: 'X', bpm: '90' });
+  eq(st.t, [{ kind: 'text', text: 'e|-0-|', active: true, extra: 'bleibt' }, { kind: 'gp', name: 'Lead', file: 'song.gp', fileId: 'f1-2', part: 1 }]);
+  eq(A.normState({ t: [] }), null);
+  eq(A.songName({ s: { title: '   ' } }), 'Ohne Titel');
+});
+
+test('Songliste lesen: doppelte und kaputte Einträge, aktueller Song', () => {
+  const st = { s: { title: 'A' }, t: [] };
+  const lib = A.readLib(JSON.stringify({ v: 1, cur: 'weg', songs: [{ id: 's1', changed: 5, state: st }, { id: 's1', changed: 9, state: st },
+    { id: 'bad id!', state: st }, { id: 's2', state: { t: [] } }, { id: 's3', changed: -4, state: st }] }));
+  eq(lib.songs.map(x => x.id + ':' + x.changed), ['s1:5', 's3:0']);
+  eq(lib.cur, 's1', 'unbekannter aktueller Song → erster');
+  eq(A.readLib('{"songs":"nein"}'), null);
+  eq(A.readLib(''), null);
+});
+
+test('Sicherungsdatei: hin und zurück, fremde Dateien abgelehnt', () => {
+  const songs = A.migrateLegacy(OLD, 1700000000000, 'sA').songs;
+  const bytes = new Uint8Array([0, 1, 2, 250, 255, 128]);
+  const id = A.fileId(bytes);
+  const b = A.makeBackup(songs, { [id]: A.b64enc(bytes), 'x/../böse': 'AAAA' }, Date.UTC(2026, 11, 12));
+  eq(b.app, 'tabs-zu-klaviernoten');
+  eq(b.exported, '2026-12-12T00:00:00.000Z');
+  eq(b.songs[0].name, 'Wonderwall');
+  const back = A.readBackup(JSON.parse(JSON.stringify(b)));
+  eq(back.songs, songs);
+  eq(Object.keys(back.files), [id], 'nur gültige Datei-Kennungen');
+  eq(Array.from(A.b64dec(back.files[id])), [0, 1, 2, 250, 255, 128]);
+  const err = d => { try { A.readBackup(d); return ''; } catch (e) { return e.message; } };
+  eq(err({ s: {}, t: [] }), 'Das ist keine Sicherung von „Tabs zu Klaviernoten“.');
+  eq(/neueren Fassung/.test(err({ app: 'tabs-zu-klaviernoten', format: 2, songs: [] })), true);
+});
+
+test('Laden aus Datei: neue dazu, neuere Fassung gewinnt', () => {
+  const st = t => ({ s: { title: t }, t: [] });
+  const have = [{ id: 'a', changed: 10, state: st('A') }, { id: 'b', changed: 50, state: st('B jetzt') }];
+  const m = A.mergeSongs(have, [{ id: 'a', changed: 20, state: st('A neu') }, { id: 'b', changed: 40, state: st('B alt') },
+    { id: 'c', changed: 30, state: st('C') }, { id: 'a', changed: 25, state: st('A neu') }]);
+  eq(m.songs.map(x => x.id + ':' + x.state.s.title), ['a:A neu', 'b:B jetzt', 'c:C']);
+  eq([m.added, m.updated, m.kept], [1, 1, 2]);
+  eq(have[0].state.s.title, 'A', 'Eingabe bleibt unverändert');
+});
+
+test('Datei-Kennung, Base64 und Verweise', () => {
+  const big = new Uint8Array(70000).map((_, i) => (i * 7) & 255);
+  eq(Array.from(A.b64dec(A.b64enc(big))).every((v, i) => v === big[i]), true, 'große Datei in Stücken');
+  eq(A.fileId(big) === A.fileId(big.slice()), true);
+  eq(A.fileId(big) === A.fileId(big.subarray(1)), false);
+  eq(/^f[a-z0-9]+-[a-z0-9]+$/.test(A.fileId(big)), true);
+  const songs = [{ state: { t: [{ kind: 'gp', fileId: 'f1' }, { kind: 'gp', fileId: 'f1' }, { kind: 'text' }] } }, { state: { t: [{ kind: 'pdf', fileId: 'f2' }] } }];
+  eq([...A.fileRefs(songs)], ['f1', 'f2']);
+});
+
+test('Rhythmus-Wahl je Takt bleibt im gespeicherten Song, Fremdes fliegt raus', () => {
+  const st = A.normState({ s: { title: 'R' }, t: [{ kind: 'text', text: 'e|-0-|', rhythms: [
+    { i: 3, sig: 'abc12', r: '3' }, { i: 1, r: '16' }, { i: -1, r: '8' }, { i: 2, r: 'jazz' }, { i: 4, sig: '<img>', r: 'even' }, 'x', null] }] });
+  eq(st.t[0].rhythms, [{ i: 3, sig: 'abc12', r: '3' }, { i: 1, sig: '', r: '16' }, { i: 4, sig: '', r: 'even' }]);
+  eq('rhythms' in A.normState({ s: {}, t: [{ kind: 'text', rhythms: 'nein' }] }).t[0], false);
+});
+
+test('Änderungszeit lesbar', () => {
+  const now = new Date(2026, 11, 12, 18, 0).getTime();
+  eq(A.whenText(new Date(2026, 11, 12, 14, 32).getTime(), now), 'heute, 14:32');
+  eq(A.whenText(new Date(2026, 11, 11, 9, 5).getTime(), now), 'gestern, 9:05');
+  eq(A.whenText(new Date(2026, 10, 3, 9, 5).getTime(), now), '03.11.2026');
+  eq(A.whenText(0, now), '');
+});
+
 console.log(`\n${passed} bestanden, ${failed} fehlgeschlagen`);
 process.exit(failed ? 1 : 0);

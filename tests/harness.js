@@ -12,6 +12,7 @@ const NAMES = ['parseTextTab', 'textBars', 'mergeTracks', 'playOrder', 'expandBa
 // Je Funktion eine eigene Zeile, damit parallele Branches sich nicht in die Quere kommen
 NAMES.push('buildMidi');
 NAMES.push('barRhythmMap', 'setBarRhythm', 'barSources', 'BAR_RHYTHMS');
+NAMES.push('normState', 'cleanRhythms', 'songName', 'readLib', 'migrateLegacy', 'makeBackup', 'readBackup', 'mergeSongs', 'fileRefs', 'fileId', 'b64enc', 'b64dec', 'whenText');
 
 module.exports = new Function(code + '\n' + example + '\nreturn {' +
   NAMES.map(n => `${n}: typeof ${n} !== 'undefined' ? ${n} : undefined`).join(', ') + '};')();
