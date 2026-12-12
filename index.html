@@ -101,6 +101,8 @@ details.opts summary{cursor:pointer;font-weight:600;min-height:48px;display:flex
 #barMenu .bmn{margin:8px 0 0;color:var(--mute);font-size:13px}
 .hint button.lnk{min-height:0;padding:2px 0;border:0;background:none;color:var(--ink);font:inherit;font-weight:600;text-decoration:underline;text-underline-offset:3px}
 .hint button.lnk:hover{color:var(--acc)}
+#shareBox{font:13px "JetBrains Mono",monospace}
+@media print{#shareBox{display:none!important}}
 .help{padding-top:8px;padding-bottom:48px;display:grid;gap:24px;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr))}
 .help h2{font-size:22px;line-height:1.2;margin:0 0 8px;font-weight:800}
 .help ol,.help ul{margin:0;padding-left:1.2em;color:#dddbd4}
@@ -222,7 +224,9 @@ details.opts summary{cursor:pointer;font-weight:600;min-height:48px;display:flex
       <button id="btnXml" disabled>MusicXML</button>
       <button id="btnCopy" disabled>MusicXML kopieren</button>
       <button id="btnMidi" disabled>MIDI</button>
+      <button id="btnShare" title="Text-Tabs und Akkorde samt Einstellungen als Link weitergeben">Link teilen</button>
     </div>
+    <input id="shareBox" type="text" readonly hidden aria-label="Link zum Teilen">
     <p class="hint" id="frameHint" hidden>In dieser eingebetteten Ansicht sperrt der Browser Drucken und Downloads. Drucken und Herunterladen klappen in der <a href="https://lukasschlotz.github.io/tabs-zu-klaviernoten/" target="_blank" rel="noopener">öffentlichen Version</a>; hier geht „MusicXML kopieren“ und dann in MuseScore öffnen.</p>
     <p class="hint" id="midiHint" hidden>MIDI-Dateien kann der Browser in dieser eingebetteten Ansicht nicht speichern. In der <a href="https://lukasschlotz.github.io/tabs-zu-klaviernoten/" target="_blank" rel="noopener">öffentlichen Version</a> auf „MIDI“ tippen, dann landet die Datei im Download-Ordner.</p>
     <textarea id="xmlbox" readonly aria-label="MusicXML-Text"></textarea>
@@ -272,6 +276,7 @@ details.opts summary{cursor:pointer;font-weight:600;min-height:48px;display:flex
       <li>Akkord-Sheets haben keinen Rhythmus: Jeder Akkord gilt erst einmal einen Takt. Unter „Akkorddauer“ lässt sich das auf einen halben oder zwei Takte ändern; Capo und Stimmung (z. B. Halbton tiefer) werden eingerechnet.</li>
       <li>Shuffle oder Triolen im Text-Tab: Rhythmus auf „Triolen / Shuffle“ stellen. Guitar-Pro-Dateien bringen Triolen selbst mit.</li>
       <li>Auf iPad oder Handy über „Teilen“ → „Zum Home-Bildschirm“ als App ablegen. Nach dem ersten Öffnen klappt sie auch ohne Internet, etwa im Proberaum.</li>
+      <li>„Link teilen“ packt Text-Tabs und Akkorde samt Einstellungen in einen Link, etwa für die Band-Gruppe. Der Inhalt steckt im Link selbst (hinter dem <code>#</code>) und wird nirgends hochgeladen. Guitar-Pro-Dateien und PDFs passen nicht hinein, die bitte als Datei schicken. Wer den Link öffnet, bekommt den Song als neuen Eintrag in seiner Songliste; nichts Eigenes wird ersetzt.</li>
     </ul>
   </div>
 </section>
@@ -928,6 +933,145 @@ function tuneShift(tu){
   if(!tu) return 0;
   const n=tu.length, ref=REF[n]; if(!ref) return 0;
   return tu[n-3]-ref[n-3];
+}
+
+/* ---------- Teilen per Link: Zustand ⇄ Text nach dem # ----------
+   Format: #song=z<Base64url von deflate-raw(JSON)> oder #song=j<Base64url von JSON> (ohne Kompression).
+   Entpackt wird immer mit inflateRaw unten, damit Links auch in Browsern ohne DecompressionStream aufgehen. */
+const SHARE_PREFIX='song=';
+const B64U='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+function b64uEncode(b){
+  let s='';
+  for(let i=0;i<b.length;i+=3){
+    const n=b[i]<<16|(b[i+1]||0)<<8|(b[i+2]||0);
+    s+=B64U[n>>18&63]+B64U[n>>12&63]+(i+1<b.length?B64U[n>>6&63]:'')+(i+2<b.length?B64U[n&63]:'');
+  }
+  return s;
+}
+function b64uDecode(s){
+  s=String(s).replace(/[=\s]/g,'').replace(/\+/g,'-').replace(/\//g,'_');
+  const out=new Uint8Array(Math.floor(s.length*3/4)); let n=0, bits=0, j=0;
+  for(const ch of s){
+    const v=B64U.indexOf(ch); if(v<0) throw new Error('Der Link enthält ungültige Zeichen.');
+    n=(n<<6|v)&0xffffff; bits+=6;
+    if(bits>=8){ bits-=8; out[j++]=n>>bits&255; }
+  }
+  return out.subarray(0,j);
+}
+/* Entpacker für rohe Deflate-Daten (RFC 1951), nach dem Vorbild von zlibs puff.c */
+const INF_LB=[], INF_LE=[], INF_DB=[], INF_DE=[];
+for(let i=0,b=3;i<29;i++){ const e=i<8||i===28?0:(i>>2)-1; INF_LB.push(i===28?258:b); INF_LE.push(e); b+=1<<e; }
+for(let i=0,b=1;i<30;i++){ const e=i<4?0:(i>>1)-1; INF_DB.push(b); INF_DE.push(e); b+=1<<e; }
+function inflateRaw(src, limit=4e6){
+  const bad=()=>new Error('Der Link ist unvollständig oder beschädigt.');
+  let pos=0, buf=0, cnt=0; const out=[];
+  const bits=n=>{ while(cnt<n){ if(pos>=src.length) throw bad(); buf|=src[pos++]<<cnt; cnt+=8; } const v=buf&((1<<n)-1); buf>>>=n; cnt-=n; return v; };
+  const table=lens=>{
+    const count=new Array(16).fill(0), offs=new Array(16).fill(0), sym=[];
+    lens.forEach(l=>count[l]++); count[0]=0;
+    for(let i=1;i<16;i++) offs[i]=offs[i-1]+count[i-1];
+    lens.forEach((l,s)=>{ if(l) sym[offs[l]++]=s; });
+    return {count, sym};
+  };
+  const decode=h=>{
+    let code=0, first=0, idx=0;
+    for(let l=1;l<16;l++){
+      code|=bits(1); const c=h.count[l];
+      if(code-first<c) return h.sym[idx+code-first];
+      idx+=c; first=(first+c)<<1; code<<=1;
+    }
+    throw bad();
+  };
+  let fixed=null, last;
+  do{
+    last=bits(1); const type=bits(2);
+    if(type===0){
+      buf=0; cnt=0;
+      if(pos+4>src.length) throw bad();
+      const len=src[pos]|src[pos+1]<<8; pos+=4;
+      if(pos+len>src.length || out.length+len>limit) throw bad();
+      for(let i=0;i<len;i++) out.push(src[pos++]);
+      continue;
+    }
+    if(type===3) throw bad();
+    let lit, dist;
+    if(type===1){
+      fixed=fixed||[table(Array.from({length:288},(_,i)=>i<144?8:i<256?9:i<280?7:8)), table(new Array(30).fill(5))];
+      [lit, dist]=fixed;
+    } else {
+      const hlit=bits(5)+257, hdist=bits(5)+1, hclen=bits(4)+4;
+      const cl=new Array(19).fill(0);
+      for(let i=0;i<hclen;i++) cl[[16,17,18,0,8,7,9,6,10,5,11,4,12,3,13,2,14,1,15][i]]=bits(3);
+      const ch=table(cl), lens=[];
+      while(lens.length<hlit+hdist){
+        const s=decode(ch);
+        if(s<16){ lens.push(s); continue; }
+        if(s===16 && !lens.length) throw bad();
+        const v=s===16 ? lens[lens.length-1] : 0;
+        let r=s===16 ? 3+bits(2) : s===17 ? 3+bits(3) : 11+bits(7);
+        while(r--) lens.push(v);
+      }
+      lit=table(lens.slice(0,hlit)); dist=table(lens.slice(hlit,hlit+hdist));
+    }
+    for(;;){
+      const s=decode(lit);
+      if(s<256){ out.push(s); continue; }
+      if(s===256) break;
+      const i=s-257; if(i>=29) throw bad();
+      const len=INF_LB[i]+bits(INF_LE[i]), d=decode(dist);
+      if(d>=30) throw bad();
+      const back=INF_DB[d]+bits(INF_DE[d]);
+      if(back>out.length || out.length+len>limit) throw bad();
+      for(let k=0;k<len;k++) out.push(out[out.length-back]);
+    }
+  } while(!last);
+  return Uint8Array.from(out);
+}
+/* Fremde Daten (Link, Datei, alter Speicher) aufräumen: nur einfache Werte, interne Felder weg, Zahlen begrenzt */
+const TRACK_INTERNAL=['id','parsed','parsedFor','sheet','gp','file','info','warn'];
+function plainFields(x, keep){
+  const o={};
+  for(const k of Object.keys(x && typeof x==='object' ? x : {})){
+    const v=x[k];
+    if(!/^\w{1,30}$/.test(k) || !keep(k)) continue;
+    if(typeof v==='string') o[k]=v.slice(0, k==='text' ? 200000 : 300);
+    else if(typeof v==='boolean' || (typeof v==='number' && isFinite(v))) o[k]=v;
+  }
+  return o;
+}
+function cleanTrack(x){
+  const t=plainFields(x, k=>!TRACK_INTERNAL.includes(k));
+  const rh=cleanRhythms(x && x.rhythms); if(rh.length) t.rhythms=rh;
+  const int=(v,lo,hi)=>Math.max(lo, Math.min(hi, Math.round(+v)||0));
+  t.kind = t.kind==='chords' ? 'chords' : 'text';
+  ['name','text','tuningSel','custom','pattern','chordLen'].forEach(k=>{ if(k in t && typeof t[k]!=='string') t[k]=String(t[k]); });
+  if(!('text' in t)) t.text='';
+  if('capo' in t) t.capo=int(t.capo,0,12);
+  if('octave' in t) t.octave=int(t.octave,-36,36);
+  if('offset' in t) t.offset=int(t.offset,-64,64);
+  if('role' in t && !['auto','rh','lh'].includes(t.role)) t.role='auto';
+  return t;
+}
+function cleanState(d){
+  d=d && typeof d==='object' ? d : {};
+  return {s:plainFields(d.s, ()=>true), t:(Array.isArray(d.t) ? d.t : []).filter(x=>x && typeof x==='object').slice(0,32).map(cleanTrack)};
+}
+function shareBytes(state){ const d=cleanState(state); return new TextEncoder().encode(JSON.stringify({v:1, s:d.s, t:d.t})); }
+/* raw: shareBytes(…); z: dieselben Bytes mit deflate-raw gepackt oder null */
+function packShare(raw, z){ return SHARE_PREFIX+(z && z.length<raw.length ? 'z'+b64uEncode(z) : 'j'+b64uEncode(raw)); }
+/* Liefert den Zustand, null wenn die Adresse keinen geteilten Song enthält, oder wirft einen Fehler mit Erklärung */
+function decodeShare(hash){
+  const h=String(hash||'').replace(/^#/,'');
+  if(!h.startsWith(SHARE_PREFIX)) return null;
+  const body=h.slice(SHARE_PREFIX.length);
+  if(body[0]!=='z' && body[0]!=='j') throw new Error('Unbekanntes Link-Format. Vielleicht hilft es, die Seite neu zu laden.');
+  let bytes=b64uDecode(body.slice(1));
+  if(body[0]==='z') bytes=inflateRaw(bytes);
+  let d;
+  try{ d=JSON.parse(new TextDecoder().decode(bytes)); }catch(e){ throw new Error('Der Link ist unvollständig oder beschädigt.'); }
+  if(!d || typeof d!=='object' || !Array.isArray(d.t)) throw new Error('Der Link enthält keinen Song.');
+  if(d.v>1) throw new Error('Der Link stammt aus einer neueren Version der Seite. Bitte neu laden.');
+  return cleanState(d);
 }
 
 /* ---------- Wiederholungen ---------- */
@@ -2188,7 +2332,7 @@ let lib=null, saveT=null, canStore=true;
 function newSongId(){ return 's'+Date.now().toString(36)+Math.random().toString(36).slice(2,7); }
 function readStore(){ try{ return readLib(localStorage.getItem(SONGS_KEY)); }catch(e){ return null; } }
 function writeStore(){ try{ localStorage.setItem(SONGS_KEY, JSON.stringify(lib)); return true; }catch(e){ return false; } }
-function save(){ clearTimeout(saveT); saveT=setTimeout(saveNow, 400); }
+function save(){ clearTimeout(saveT); saveT=setTimeout(()=>{ saveNow(); shareLink().catch(()=>{}); }, 400); }
 function saveNow(){
   clearTimeout(saveT);
   if(!lib) return;
@@ -2286,6 +2430,82 @@ async function importBackup(f){
     return {msg:`${f.name} geladen: ${m.added} neu, ${m.updated} aktualisiert, ${m.kept} schon vorhanden.`+(lost?` ${lost} ${lost===1?'Datei passte':'Dateien passten'} nicht in den Speicher und ${lost===1?'muss':'müssen'} neu geladen werden.`:'')};
   }catch(e){ return {msg:`${f.name}: ${e && e.message || e}`, err:true}; }
 }
+
+/* ---------- Teilen per Link ---------- */
+const PUBLIC_URL='https://lukasschlotz.github.io/tabs-zu-klaviernoten/';
+const SHARE_WARN=8000, SHARE_MAX=60000;
+// Im Claude-Rahmen oder als Datei geöffnet zeigt der Link auf die öffentliche Seite
+function shareBase(){ return !framed && /^https?:$/.test(location.protocol) ? location.origin+location.pathname : PUBLIC_URL; }
+async function deflateNative(bytes){
+  if(typeof CompressionStream==='undefined') return null;
+  const cs=new CompressionStream('deflate-raw');
+  return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(cs)).arrayBuffer());
+}
+// Der Link wird nach jedem Speichern vorbereitet, damit Teilen und Kopieren direkt im Klick passieren (Safari verlangt das).
+let shareCache={key:'', url:''};
+// Nur Text- und Akkord-Spuren; Guitar-Pro- und PDF-Dateien passen nicht in einen Link
+function shareState(){ const st=getState(); return {s:st.s, t:st.t.filter(x=>x.kind==='text'||x.kind==='chords')}; }
+async function shareLink(){
+  const st=shareState(), key=JSON.stringify(st);
+  if(shareCache.key===key) return shareCache.url;
+  const raw=shareBytes(st);
+  let z=null; try{ z=await deflateNative(raw); }catch(e){}
+  shareCache={key, url:shareBase()+'#'+packShare(raw, z)};
+  return shareCache.url;
+}
+function sendLink(url, files){
+  const n=url.length.toLocaleString('de-DE');
+  if(url.length>SHARE_MAX){ setStatus(`Der Link wäre mit ${n} Zeichen zu lang zum Weitergeben. Schick den Tab-Text lieber direkt.`, true); return; }
+  const extra=(files ? ` Guitar-Pro- und PDF-Spuren (${files}) passen nicht in einen Link, die Datei${files>1?'en':''} bitte extra schicken.` : '')+
+    (url.length>SHARE_WARN ? ` Achtung, der Link ist sehr lang (${n} Zeichen): Manche Messenger und Mail-Programme schneiden ihn ab.` : '');
+  const box=$('shareBox'), btn=$('btnShare'); box.hidden=true;
+  const done=msg=>{ setStatus(msg+extra, !!extra); btn.textContent='✓ '+(msg.startsWith('Link geteilt')?'Geteilt':'Kopiert'); setTimeout(()=>{ btn.textContent='Link teilen'; }, 2000); };
+  const manual=()=>{ box.value=url; box.hidden=false; box.focus(); box.select(); setStatus('Kopieren nicht erlaubt: Der Link unten ist markiert, mit Strg+C bzw. ⌘C kopieren.'+extra, !!extra); };
+  const copy=()=>{ if(!navigator.clipboard || !navigator.clipboard.writeText) return manual();
+    navigator.clipboard.writeText(url).then(()=>done('Link kopiert. Wer ihn öffnet, bekommt deine Text- und Akkord-Spuren mit allen Einstellungen.'), manual); };
+  // Auf iPad und Handy das Teilen-Menü, am Rechner die Zwischenablage
+  if(navigator.share && window.matchMedia && matchMedia('(pointer:coarse)').matches){
+    navigator.share({title:$('title').value.trim()||'Klaviernoten', url}).then(()=>done('Link geteilt.'), e=>{ if(!e || e.name!=='AbortError') copy(); });
+  } else copy();
+}
+$('btnShare').addEventListener('click',()=>{
+  const st=shareState(), files=tracks.filter(t=>t.kind==='gp'||t.kind==='pdf').length;
+  if(!st.t.some(t=>t.text.trim())){
+    setStatus(files ? 'Guitar-Pro-Dateien und PDFs passen nicht in einen Link. Schick die Datei selbst, sie lässt sich hier mit „Datei laden“ öffnen.' : 'Noch nichts zu teilen: Füge zuerst einen Tab oder Akkorde ein.', true);
+    return;
+  }
+  if(shareCache.key===JSON.stringify(st)) sendLink(shareCache.url, files);
+  else shareLink().then(u=>sendLink(u, files), e=>setStatus('Der Link konnte nicht erzeugt werden: '+(e && e.message || e), true));
+});
+// Ohne eigene Tabs (leer oder nur das Beispiel) wird ein geteilter Song ohne Nachfrage geöffnet
+function nothingToLose(){
+  return !$('title').value.trim() && tracks.every(t=>(t.kind==='text'||t.kind==='chords') && (!t.text.trim() || (t.example && t.text===EXAMPLE)));
+}
+function openShared(d, replace){
+  const name=d.s.title ? ` „${d.s.title}“` : '';
+  if(replace){ showSong(d, `Geteilten Song${name} geöffnet.`); return; }
+  saveNow();
+  const prev=songName(getState());
+  lib.cur=newSongId(); closeAsk();
+  showSong(d, `Geteilten Song${name} als neuen Song geöffnet. „${prev}“ ist weiter in der Songliste.`);
+  lib.songs.push({id:lib.cur, changed:Date.now(), state:normState(getState())}); writeStore(); renderSongs();
+}
+function takeShare(){
+  if(!location.hash.startsWith('#'+SHARE_PREFIX)) return;
+  let d=null, err=null;
+  try{ d=decodeShare(location.hash); }catch(e){ err=e; }
+  // Der lange Teil nach dem # muss nicht in der Adresszeile bleiben, ein Neuladen fragt dann nicht noch einmal
+  try{ history.replaceState(null, '', location.pathname+location.search); }catch(e){}
+  if(err){ setStatus('Geteilter Link: '+err.message+' Vielleicht wurde er beim Weitergeben abgeschnitten.', true); return; }
+  if(!d) return;
+  const same=st=>JSON.stringify(cleanState(st))===JSON.stringify(d);
+  if(same(shareState())){ setStatus('Dieser geteilte Song ist schon geöffnet.'); return; }
+  // Schon in der Songliste? Dann den öffnen statt ihn doppelt anzulegen
+  const known=lib.songs.find(x=>same({s:x.state.s, t:x.state.t.filter(t=>t.kind==='text'||t.kind==='chords')}));
+  if(known){ openSong(known.id); setStatus(`Diesen geteilten Song gibt es schon in deiner Songliste: „${songName(known.state)}“ ist geöffnet.`); return; }
+  openShared(d, nothingToLose());
+}
+window.addEventListener('hashchange', takeShare);
 
 /* ---------- Bedienung ---------- */
 function fileBase(){ return ($('title').value.trim()||'klaviernoten').replace(/[^\w\-äöüÄÖÜß ]+/g,'').trim()||'klaviernoten'; }
@@ -2397,6 +2617,7 @@ else {
   }
   if(!restore()) tracks=[newTrack('text',{name:'Beispiel: Gitarre 2', text:EXAMPLE, example:true})];
   renderTracks(); render(); saveNow(); loadFiles(); renderSongs();
+  takeShare();
 }
 }
 </script>

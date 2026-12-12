@@ -681,5 +681,88 @@ test('Änderungszeit lesbar', () => {
   eq(A.whenText(0, now), '');
 });
 
+/* ---------- Teilen per Link ---------- */
+const zlib = require('zlib');
+const bytes = s => new TextEncoder().encode(s);
+const STATE = {
+  s: { title: 'Überleitung – Gitarre 2 für Michael ♪', bpm: '112', time: '6/8', rhythm: 'auto', key: 'auto', transpose: '-2', split: '60', perLine: 'auto',
+    maxNotes: '4', maxSpan: '12', repeats: 'signs', chords: '1', sections: '1', cpb: '0' },
+  t: [
+    { kind: 'text', pattern: 'beats', chordLen: '1', name: 'Gitarre 2 (ÄÖÜ äöü ß)', text: A.EXAMPLE, tuningSel: 'auto', custom: 'E2 A2 D3 G3 B3 E4',
+      capo: 2, capoAuto: false, octave: 12, offset: -1, role: 'rh', roleTouched: true, active: true, example: false },
+    { kind: 'chords', pattern: 'arp', chordLen: '0.5', name: 'Akkorde', text: '[Strophe]\nAm          F\nÜber den Wolken 🎹\nC   G/H', tuningSel: 'D#2 G#2 C#3 F#3 A#3 D#4',
+      custom: '', capo: 0, capoAuto: true, octave: 0, offset: 0, role: 'auto', roleTouched: false, active: false, example: false }
+  ]
+};
+
+test('Base64url: alle Bytewerte und Längen hin und zurück', () => {
+  const all = Uint8Array.from({ length: 256 }, (_, i) => i);
+  for (let n = 0; n <= 7; n++) eq([...A.b64uDecode(A.b64uEncode(all.subarray(0, n)))], [...all.subarray(0, n)], 'Länge ' + n);
+  eq(A.b64uEncode(all), Buffer.from(all).toString('base64url'));
+  eq([...A.b64uDecode(A.b64uEncode(all))], [...all]);
+  eq(A.b64uEncode(Uint8Array.of(0xfb, 0xff)), '-_8', 'URL-sichere Zeichen, ohne =');
+  eq([...A.b64uDecode('+/8=')], [0xfb, 0xff], 'normales Base64 geht auch');
+});
+
+test('Entpacken wie zlib: gespeicherte Blöcke, feste und dynamische Huffman-Codes', () => {
+  let x = 1;
+  const rnd = Uint8Array.from({ length: 70000 }, () => (x = (Math.imul(x, 1103515245) + 12345) >>> 0) >>> 24);
+  const inputs = [bytes(''), bytes('a'), bytes(A.EXAMPLE), bytes(JSON.stringify(STATE)), bytes('ab'.repeat(40000) + 'Ende'), rnd, bytes(A.EXAMPLE.repeat(30))];
+  const C = zlib.constants;
+  const variants = [{ level: 0 }, { level: 1 }, { level: 6 }, { level: 9 }, { strategy: C.Z_FIXED }, { strategy: C.Z_HUFFMAN_ONLY }, { strategy: C.Z_RLE }];
+  for (const inp of inputs) for (const v of variants) {
+    const out = A.inflateRaw(zlib.deflateRawSync(inp, v));
+    if (Buffer.compare(Buffer.from(out), Buffer.from(inp))) throw new Error(`falsch entpackt: ${inp.length} Bytes, ${JSON.stringify(v)}`);
+  }
+});
+
+test('Teilen: hin und zurück derselbe Zustand, auch mit Umlauten', () => {
+  const raw = A.shareBytes(STATE);
+  const link = A.packShare(raw, zlib.deflateRawSync(raw));
+  eq(link.slice(0, 6), 'song=z', 'komprimiert');
+  eq(A.decodeShare('#' + link), STATE);
+  const plain = A.packShare(raw, null);
+  eq(plain.slice(0, 6), 'song=j', 'ohne CompressionStream');
+  eq(A.decodeShare(plain), STATE);
+  eq(A.packShare(raw, zlib.deflateRawSync(raw, { level: 0 })).slice(0, 6), 'song=j', 'Packen lohnt nicht: roh');
+});
+
+test('Teilen: Tab-Links bleiben kurz', () => {
+  const raw = A.shareBytes({ s: { title: 'Beispiel' }, t: [{ kind: 'text', name: 'Gitarre', text: A.EXAMPLE }] });
+  const link = A.packShare(raw, zlib.deflateRawSync(raw));
+  if (link.length > raw.length * 0.6) throw new Error(`zu lang: ${link.length} Zeichen bei ${raw.length} Bytes`);
+});
+
+test('Teilen: abgeschnittene, kaputte und fremde Links', () => {
+  eq(A.decodeShare(''), null);
+  eq(A.decodeShare('#abschnitt'), null, 'normaler Anker');
+  const raw = A.shareBytes(STATE), link = A.packShare(raw, zlib.deflateRawSync(raw));
+  const throws = (h, what) => {
+    let msg = '';
+    try { A.decodeShare(h); } catch (e) { msg = e.message; }
+    if (!/Link/.test(msg)) throw new Error(`kein verständlicher Fehler bei: ${what} (${msg})`);
+  };
+  throws(link.slice(0, Math.floor(link.length / 2)), 'abgeschnitten');
+  throws(link.slice(0, -3), 'Ende fehlt');
+  throws('song=zä', 'ungültige Zeichen');
+  throws('song=x123', 'unbekanntes Format');
+  throws('song=j' + A.b64uEncode(bytes('{"v":1}')), 'ohne Spuren');
+  throws('song=j' + A.b64uEncode(bytes('{"v":2,"s":{},"t":[]}')), 'neuere Version');
+});
+
+test('Fremde Daten werden aufgeräumt', () => {
+  const t = A.cleanTrack({ kind: 'gp', name: 'X', text: 5, offset: '"><img src=x onerror=alert(1)>', capo: 99, octave: '12', role: 'beide',
+    gp: { bars: [] }, parsedFor: 'x', id: 7, extra: { a: 1 }, neu: 'bleibt' });
+  eq(t, { kind: 'text', name: 'X', text: '5', offset: 0, capo: 12, octave: 12, role: 'auto', neu: 'bleibt' });
+  const st = A.cleanState({ s: { title: 'T', bpm: 120, evil: { x: 1 }, 'bad key': 'x' }, t: [null, 'x', { text: 'e|--|' }] });
+  eq(st, { s: { title: 'T', bpm: 120 }, t: [{ text: 'e|--|', kind: 'text' }] });
+  eq(A.cleanState(null), { s: {}, t: [] });
+});
+
+test('Teilen-Link nimmt die Rhythmus-Wahl je Takt mit', () => {
+  const st = { s: { title: 'R' }, t: [{ kind: 'text', text: 'e|-0-|', rhythms: [{ i: 2, sig: 'k3', r: '3' }, { i: 1, r: 'quatsch' }] }] };
+  eq(A.cleanState(st).t[0].rhythms, [{ i: 2, sig: 'k3', r: '3' }]);
+});
+
 console.log(`\n${passed} bestanden, ${failed} fehlgeschlagen`);
 process.exit(failed ? 1 : 0);

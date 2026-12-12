@@ -14,5 +14,8 @@ NAMES.push('buildMidi');
 NAMES.push('barRhythmMap', 'setBarRhythm', 'barSources', 'BAR_RHYTHMS');
 NAMES.push('normState', 'cleanRhythms', 'songName', 'readLib', 'migrateLegacy', 'makeBackup', 'readBackup', 'mergeSongs', 'fileRefs', 'fileId', 'b64enc', 'b64dec', 'whenText');
 
+// Teilen per Link
+NAMES.push('b64uEncode', 'b64uDecode', 'inflateRaw', 'cleanTrack', 'cleanState', 'shareBytes', 'packShare', 'decodeShare');
+
 module.exports = new Function(code + '\n' + example + '\nreturn {' +
   NAMES.map(n => `${n}: typeof ${n} !== 'undefined' ? ${n} : undefined`).join(', ') + '};')();
