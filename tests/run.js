@@ -247,6 +247,80 @@ E|-0-0-0-0-0-0-------|`, {}, { ts: { num: 6, den: 8 }, B: 3 });
   eq(r.bars[0].events.map(e => num(e.on)), [0, 0.5, 1, 1.5, 2, 2.5]);
 });
 
+/* ---------- Rhythmus je Takt ---------- */
+const SHUF = (n = 2) => `e|${'-------------------------|'.repeat(n)}
+B|${'-------------------------|'.repeat(n)}
+G|${'-------------------------|'.repeat(n)}
+D|${'-------------------------|'.repeat(n)}
+A|${'-------------------------|'.repeat(n)}
+E|${'-0---0-0---0-0---0-0---0-|'.repeat(n)}`;
+const ons = b => b.events.map(e => num(e.on)).join(' ');
+
+test('Rhythmus je Takt übersteuert das Raster nur in diesem Takt', () => {
+  const P = A.parseTextTab(SHUF());
+  const tk = { tuning: null, capo: 0, octave: 0 };
+  const r0 = A.textBars(P, tk, O);
+  eq(r0.bars.map(ons), ['0 0.667 1 1.667 2 2.667 3 3.667', '0 0.667 1 1.667 2 2.667 3 3.667'], 'automatisch: Shuffle');
+  eq(r0.bars.map(b => [b.src, b.rhythm]), [[0, undefined], [1, undefined]], 'Quelltakt, ohne eigene Wahl');
+  const r1 = A.textBars(P, Object.assign({ rhythms: [{ i: 1, r: '16' }] }, tk), O);
+  eq(r1.bars.map(ons), ['0 0.667 1 1.667 2 2.667 3 3.667', '0 0.75 1 1.75 2 2.75 3 3.75'], 'Takt 2 Sechzehntel');
+  eq(r1.bars[1].rhythm, '16');
+  const r2 = A.textBars(P, Object.assign({ rhythms: [{ i: 0, r: 'even' }] }, tk), Object.assign({}, O, { rhythm: '16' }));
+  eq(r2.bars.map(ons), ['0 0.5 1 1.5 2 2.5 3 3.5', '0 0.75 1 1.75 2 2.75 3 3.75'], 'Takt 1 gleichmäßig, Rest nach Menü');
+  const r3 = A.textBars(P, Object.assign({ rhythms: [{ i: 0, r: '3' }] }, tk), Object.assign({}, O, { rhythm: '8' }));
+  eq(ons(r3.bars[0]), '0 0.667 1 1.667 2 2.667 3 3.667', 'Triolen gegen Achtel-Menü');
+});
+
+test('Rhythmus je Takt: Wahl wandert mit dem Takt, wenn sich der Tab ändert', () => {
+  const sys = (row) => `e|-----------------|\nB|-----------------|\nG|-----------------|\nD|-----------------|\nA|-----------------|\nE|${row}|`;
+  const a = '-0---0---0---0---', b = '-3-3-3-3-3-3-3-3-', c = '-5-------5-------';
+  const tk = { tuning: null, capo: 0, octave: 0 };
+  const before = A.textBars(A.parseTextTab(sys(a) + '\n\n' + sys(b)), tk, O);
+  const list = A.setBarRhythm([], 1, before.bars[1].sig, '3', 'auto');
+  eq(list, [{ i: 1, sig: before.bars[1].sig, r: '3' }]);
+  // Oben kommt eine Tab-Zeile dazu: Takt b steht jetzt an Stelle 2
+  const after = A.textBars(A.parseTextTab(sys(c) + '\n\n' + sys(a) + '\n\n' + sys(b)), Object.assign({ rhythms: list }, tk), O);
+  eq(after.bars.map(x => x.rhythm || '-'), ['-', '-', '3'], 'Wahl folgt dem Inhalt');
+  eq(list[0].i, 2, 'gespeicherte Stelle nachgezogen');
+  // Takt b selbst wird geändert (Ziffer korrigiert): Wahl bleibt an ihrem Platz
+  const edited = A.textBars(A.parseTextTab(sys(c) + '\n\n' + sys(a) + '\n\n' + sys('-3-3-3-3-3-3-3-5-')), Object.assign({ rhythms: list }, tk), O);
+  eq(edited.bars.map(x => x.rhythm || '-'), ['-', '-', '3']);
+});
+
+test('Rhythmus je Takt: Zuordnung und alte oder kaputte Speicherstände', () => {
+  const M = A.barRhythmMap;
+  eq(M(undefined, ['a', 'b']), {}, 'alter Speicherstand ohne Feld');
+  eq(M('Unsinn', ['a']), {}, 'kein Array');
+  eq(M([null, { i: 0, r: 'xyz' }, { i: -1, r: '8' }, { i: 1.5, r: '8' }, { r: '8' }], ['a', 'b']), {}, 'ungültige Einträge');
+  eq(M([{ i: 5, r: '8' }], ['a', 'b']), {}, 'Takt gibt es nicht mehr');
+  eq(M([{ i: 1, sig: 'x', r: '8' }], ['a', 'b']), { 1: '8' }, 'Inhalt unbekannt: gleicher Platz');
+  eq(M([{ i: 3, sig: 'q', r: '16' }], ['q', 'z', 'z', 'z', 'z', 'q']), { 5: '16' }, 'nächster Takt mit gleichem Inhalt');
+  eq(M([{ i: 0, sig: 'gone', r: '8' }, { i: 2, sig: 'b', r: '3' }], ['b', 'c', 'd']), { 0: '3' }, 'Inhaltstreffer schlägt Platz');
+  eq(M([{ i: 1, r: '16' }]), { 1: '16' }, 'PDF: nur der Platz');
+  const S = A.setBarRhythm;
+  eq(S(undefined, 2, 's', '8', 'auto'), [{ i: 2, sig: 's', r: '8' }], 'neu');
+  eq(S([{ i: 2, sig: 's', r: '8' }, { i: 0, sig: 't', r: '3' }], 2, 's', '16', 'auto'), [{ i: 0, sig: 't', r: '3' }, { i: 2, sig: 's', r: '16' }], 'ersetzen');
+  eq(S([{ i: 2, sig: 's', r: '8' }], 2, 's', '', 'auto'), [], 'zurücksetzen');
+  eq(S([{ i: 2, sig: 's', r: '8' }], 2, 's', 'auto', 'auto'), [], 'gleich der allgemeinen Einstellung = zurücksetzen');
+  eq(S([], 2, 's', 'quatsch', 'auto'), [], 'unbekannter Rhythmus');
+});
+
+test('Rhythmus je Takt: Quelltakt nach Wiederholungen, Ausschreiben und Versatz', () => {
+  const P = A.parseTextTab(A.EXAMPLE);
+  const r = A.textBars(P, { tuning: null, capo: 0, octave: 0, rhythms: [{ i: 1, r: '16' }] }, O);
+  const signs = A.barSources([{ bars: r.bars, offset: 0 }], r.bars.length);
+  eq(signs.map(a => a.map(x => x.src).join()).join(' '), '0 1 2 3 4 5 6 7 8', 'Wiederholungszeichen: jeder Takt einmal');
+  const ex = A.expandBars(r.bars);
+  const exp = A.barSources([{ bars: ex, offset: 0 }], ex.length);
+  eq(exp.map(a => a[0].src).join(','), A.playOrder(r.bars).join(','), 'ausgeschrieben: Quelltakt wie Spielreihenfolge');
+  eq(exp.map((a, i) => a[0].bar.rhythm ? i : -1).filter(i => i >= 0), [1, 5], 'Wahl gilt in beiden Durchgängen');
+  // Zweite Spur zwei Takte später, Takt ohne Töne zählt nicht
+  const two = [{ bars: r.bars, offset: 0 }, { bars: [{ events: [], src: 0 }, { events: [{ on: 0 }], src: 1 }], offset: 2 }];
+  const s2 = A.barSources(two, 9);
+  eq([s2[2].map(x => x.k + ':' + x.src).join(), s2[3].map(x => x.k + ':' + x.src).join()], ['0:2', '0:3,1:1']);
+  eq(A.barSources([{ bars: [{ events: [{ on: 0 }] }], offset: 0 }], 1), [[]], 'Spuren ohne Quelltakt (Akkorde, Guitar Pro) bleiben außen vor');
+});
+
 let AT = null;
 try { AT = require('../lib/alphaTab.min.js'); } catch (e) { console.log('     (alphaTab nicht ladbar, Guitar-Pro-Tests übersprungen: ' + e.message + ')'); }
 function gpFromTex(tex) {

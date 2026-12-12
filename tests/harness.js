@@ -8,7 +8,10 @@ const exStart = html.indexOf('const EXAMPLE = `');
 const example = html.slice(exStart, html.indexOf('`;', exStart) + 2);
 
 const NAMES = ['parseTextTab', 'textBars', 'mergeTracks', 'playOrder', 'expandBars', 'buildMusicXML', 'detectKey',
-  'noteName', 'tuningFromLetters', 'tuningFromString', 'quantize', 'splitDur', 'restParts', 'transposeChord', 'transposeChords', 'tupletMarks', 'readGp', 'chordTones', 'voiceChord', 'parseChordSheet', 'chordBars', 'accompBar', 'tuneShift', 'buildMidi', 'EXAMPLE'];
+  'noteName', 'tuningFromLetters', 'tuningFromString', 'quantize', 'splitDur', 'restParts', 'transposeChord', 'transposeChords', 'tupletMarks', 'readGp', 'chordTones', 'voiceChord', 'parseChordSheet', 'chordBars', 'accompBar', 'tuneShift', 'EXAMPLE'];
+// Je Funktion eine eigene Zeile, damit parallele Branches sich nicht in die Quere kommen
+NAMES.push('buildMidi');
+NAMES.push('barRhythmMap', 'setBarRhythm', 'barSources', 'BAR_RHYTHMS');
 
 module.exports = new Function(code + '\n' + example + '\nreturn {' +
   NAMES.map(n => `${n}: typeof ${n} !== 'undefined' ? ${n} : undefined`).join(', ') + '};')();
