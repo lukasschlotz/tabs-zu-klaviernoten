@@ -77,6 +77,20 @@ details.opts summary{cursor:pointer;font-weight:600;min-height:48px;display:flex
 #score .hl{position:absolute;background:rgba(255,91,46,.2);border-radius:4px;pointer-events:none;display:none}
 #score .ph{color:#777;text-align:center;margin:80px 0}
 #xmlbox{width:100%;height:120px;font:12px "JetBrains Mono",monospace;display:none;padding:8px}
+#score{position:relative}
+#score .rtap{position:absolute;min-height:0;padding:0;border:0;border-radius:6px;background:transparent;color:inherit;cursor:pointer}
+@media(hover:hover){#score .rtap:hover{background:rgba(255,91,46,.07)}}
+#score .rtap.on{box-shadow:inset 0 0 0 2px var(--acc);background:rgba(255,91,46,.07)}
+#score .rmark{position:absolute;left:6px;bottom:-6px;font:600 11px/1 Archivo,system-ui,sans-serif;color:#a8320d;background:#fff1ec;border:1px solid #ffc4b1;border-radius:999px;padding:3px 7px;white-space:nowrap;pointer-events:none}
+#barMenu{position:absolute;z-index:5;width:min(340px,100%);background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:8px 12px 12px;box-shadow:0 14px 40px rgba(0,0,0,.45);font-size:14px;line-height:1.4}
+#barMenu .bmh{display:flex;align-items:center;justify-content:space-between;gap:8px;font-weight:600}
+#barMenu .bmt{margin:8px 0 4px;color:var(--mute);font-size:13px}
+#barMenu .bmg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:4px}
+#barMenu .bmg button{padding:0 4px;font-size:14px}
+#barMenu .bmg button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:var(--acc-ink)}
+#barMenu .bmn{margin:8px 0 0;color:var(--mute);font-size:13px}
+.hint button.lnk{min-height:0;padding:2px 0;border:0;background:none;color:var(--ink);font:inherit;font-weight:600;text-decoration:underline;text-underline-offset:3px}
+.hint button.lnk:hover{color:var(--acc)}
 .help{padding-top:8px;padding-bottom:48px;display:grid;gap:24px;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr))}
 .help h2{font-size:22px;line-height:1.2;margin:0 0 8px;font-weight:800}
 .help ol,.help ul{margin:0;padding-left:1.2em;color:#dddbd4}
@@ -97,6 +111,7 @@ details.opts summary{cursor:pointer;font-weight:600;min-height:48px;display:flex
   #score .sys svg{width:100%!important;height:auto!important}
   #score .hl{display:none!important}
 }
+@media print{#score .rtap,#barMenu{display:none!important}}
 </style>
 </head>
 <body>
@@ -183,6 +198,7 @@ details.opts summary{cursor:pointer;font-weight:600;min-height:48px;display:flex
     </div>
     <p class="hint" id="frameHint" hidden>In dieser eingebetteten Ansicht sperrt der Browser Drucken und Downloads. Drucken und Herunterladen klappen in der <a href="https://lukasschlotz.github.io/tabs-zu-klaviernoten/" target="_blank" rel="noopener">öffentlichen Version</a>; hier geht „MusicXML kopieren“ und dann in MuseScore öffnen.</p>
     <textarea id="xmlbox" readonly aria-label="MusicXML-Text"></textarea>
+    <p class="hint" id="barHint" hidden></p>
     <div class="paper"><div id="score"><p class="ph">Hier erscheinen die Klaviernoten.</p></div></div>
   </section>
 </main>
@@ -211,6 +227,7 @@ details.opts summary{cursor:pointer;font-weight:600;min-height:48px;display:flex
     <h2>Gut zu wissen</h2>
     <ul>
       <li>Text-Tabs enthalten keinen Rhythmus. Er wird aus den Abständen zwischen den Ziffern geschätzt; bei schief getippten Tabs lohnt das Achtel- oder Sechzehntel-Raster.</li>
+      <li>Nur einzelne Takte falsch? Den Takt im Notenbild antippen, auch auf dem iPad, und nur dort „Automatisch“, „Gleichmäßig“, „Achtel“, „Sechzehntel“ oder „Triolen“ wählen. Das gilt für diesen Takt dieser Spur, auch in Wiederholungen, bleibt im Browser gespeichert und lässt sich zurücksetzen. Geht bei Text-Tabs und Tab-PDFs; Markierung und Menü erscheinen nicht im Druck.</li>
       <li>Klingende Tonhöhe: Gitarrennoten stehen eine Oktave tiefer, als Gitarristen sie lesen. Mit „Oktave“ pro Spur lässt sich das ändern.</li>
       <li>Priorität 1 bestimmt in jeder Hand den Rhythmus; weitere Spuren ergänzen nur gleichzeitige Töne oder füllen Pausen.</li>
       <li>Eingescannte PDFs (Fotos) können nicht umgerechnet werden.</li>
@@ -589,23 +606,26 @@ function textBars(P, tk, o){
     }
     evs.forEach((e,i)=>{ e.midi.sort((a,b)=>a-b); if(i) gaps.push(e.c0-evs[i-1].c0); });
     pd.evs=evs;
+    pd.sig=barSig(sg.e-sg.s, ns, sg.s);
   });
   const unit=modeOf(gaps.filter(v=>v>=1 && v<=6), 0);
+  const rmap=barRhythmMap(tk.rhythms, pending.map(pd=>pd.sig));
   // 2. Rhythm je Takt
   const bars=[];
   pending.forEach(({sys, sg, si, last, evs})=>{
     {
+      const mode=rmap[bars.length]||o.rhythm; // Rhythmus nur für diesen Takt, sonst die allgemeine Einstellung
       const W=sg.e-sg.s, p=sg.nopad ? 0 : Math.min(pad, Math.max(0,W-2));
       // Steht die erste Ziffer höchstens ein Zeichen neben dem üblichen Rand, zählt das noch als Taktanfang
       const off0=evs.length ? evs[0].c0-sg.s-p : 0, shift=off0<=1 ? off0 : 0, We=Math.max(1, W-p-shift);
       const offs=evs.map(e=>Math.max(0, e.c0-sg.s-p-shift));
       let q=null;
       if(evs.length){
-        q=snapUnit(offs, We, unit, B, o.rhythm, tripOK(o));
-        if(!q && evs.length>=3){ const lg=[]; evs.forEach((e,i)=>{ if(i) lg.push(e.c0-evs[i-1].c0); }); const lu=modeOf(lg,0); if(lu!==unit) q=snapUnit(offs, We, lu, B, o.rhythm, tripOK(o)); }
+        q=snapUnit(offs, We, unit, B, mode, tripOK(o));
+        if(!q && evs.length>=3){ const lg=[]; evs.forEach((e,i)=>{ if(i) lg.push(e.c0-evs[i-1].c0); }); const lu=modeOf(lg,0); if(lu!==unit) q=snapUnit(offs, We, lu, B, mode, tripOK(o)); }
       }
       if(q) evs.forEach((e,i)=>{ e.on=q[i]; e.dur=(i<evs.length-1?q[i+1]:B)-q[i]; });
-      else quantize(evs, offs.map(v=>v/We*B), B, o.rhythm, tripOK(o));
+      else quantize(evs, offs.map(v=>v/We*B), B, mode, tripOK(o));
       notes+=evs.reduce((a,e)=>a+e.midi.length,0);
       const chords=[];
       (sys.chords||[]).forEach(c=>{
@@ -620,7 +640,50 @@ function textBars(P, tk, o){
         repStart:sg.repStart||(first&&rep), repEnd, times:repEnd?(rep?sys.times:2):0, alt:0});
     }
   });
+  bars.forEach((b,i)=>{ b.src=i; b.sig=pending[i].sig; if(rmap[i]) b.rhythm=rmap[i]; });
   return {bars, meta:{notes, pad, cpb, noBars, firstTun, unit}};
+}
+
+/* ---------- Rhythmus je Takt (Takt im Notenbild antippen) ---------- */
+const BAR_RHYTHMS=[['auto','Automatisch'],['even','Gleichmäßig'],['8','Achtel'],['16','Sechzehntel'],['3','Triolen']];
+/* Fingerabdruck eines Text-Takts aus Breite und Ziffern, damit die Wahl beim Bearbeiten des Tabs am Takt hängen bleibt */
+function barSig(w, ns, s0){
+  if(!ns.length) return '';
+  const s=w+'|'+ns.map(x=>(x.c0-s0)+'.'+x.str+'.'+x.fret).join(',');
+  let h=2166136261;
+  for(let i=0;i<s.length;i++){ h^=s.charCodeAt(i); h=Math.imul(h,16777619); }
+  return (h>>>0).toString(36);
+}
+/* Gespeicherte Wahl [{i, sig, r}] → {Taktnummer: Rhythmus}. Zuerst der Takt mit gleichem Inhalt, der i am nächsten ist
+   (dann wandert i mit, etwa wenn oben eine Tab-Zeile dazukommt), sonst derselbe Platz (Takt wurde bearbeitet).
+   Kaputte oder fremde Einträge werden übergangen. sigs fehlt bei PDF-Spuren: dann zählt nur der Platz. */
+function barRhythmMap(list, sigs){
+  const map={}, rest=[];
+  for(const en of Array.isArray(list) ? list : []){
+    if(!en || !BAR_RHYTHMS.some(x=>x[0]===en.r) || !Number.isInteger(en.i) || en.i<0) continue;
+    let k=-1;
+    if(en.sig && sigs) sigs.forEach((s,j)=>{ if(s===en.sig && map[j]===undefined && (k<0 || Math.abs(j-en.i)<Math.abs(k-en.i))) k=j; });
+    if(k>=0){ map[k]=en.r; en.i=k; } else rest.push(en);
+  }
+  for(const en of rest) if((!sigs || en.i<sigs.length) && map[en.i]===undefined) map[en.i]=en.r;
+  return map;
+}
+/* Wahl für Takt i setzen. r leer oder gleich der allgemeinen Einstellung: zurücksetzen. */
+function setBarRhythm(list, i, sig, r, global){
+  const out=(Array.isArray(list) ? list : []).filter(en=>en && en.i!==i);
+  if(r && r!==global && BAR_RHYTHMS.some(x=>x[0]===r)) out.push({i, sig:sig||'', r});
+  return out.sort((a,b)=>a.i-b.i);
+}
+/* Welcher Quelltakt welcher Spur steckt in Takt i des Klaviersatzes? list wie für mergeTracks ({bars, offset}),
+   auch nach expandBars: die ausgeschriebenen Kopien behalten src. Nur Takte mit Tönen. → je Takt [{k, src, bar}] */
+function barSources(list, n){
+  const out=[];
+  for(let i=0;i<n;i++){
+    const a=[];
+    list.forEach((t,k)=>{ const b=t.bars[i-t.offset]; if(b && b.src!==undefined && b.events.length) a.push({k, src:b.src, bar:b}); });
+    out.push(a);
+  }
+  return out;
 }
 
 /* ---------- Akkord-Sheets: Akkordnamen → Klavierbegleitung ---------- */
@@ -1251,7 +1314,7 @@ function assignSections(staves, texts){
     best.labels[bi]=best.labels[bi] ? best.labels[bi]+' · '+label : label;
   }
 }
-function pdfBars(an, tuning, capo, octave, B, rhythm){
+function pdfBars(an, tuning, capo, octave, B, rhythm, rmap){
   const bars=[];
   for(const st of an.staves){
     const n=st.nStrings;
@@ -1266,8 +1329,8 @@ function pdfBars(an, tuning, capo, octave, B, rhythm){
         else evs.push({x:no.x, xs:[no.x], strs:[no.str], midi:[midi], tied:no.tied?[midi]:[]});
       }
       evs.forEach(e=>e.midi.sort((a,b)=>a-b));
-      pdfDurations(evs, bx0, bx1, B, rhythm);
-      bars.push({events:evs, num:st.barNums?st.barNums[bi]:null, multi:(st.multi && !evs.length)?st.multi[bi]:1, label:st.labels?st.labels[bi]:null, chords:[]});
+      pdfDurations(evs, bx0, bx1, B, (rmap && rmap[bars.length]) || rhythm);
+      bars.push({src:bars.length, rhythm:rmap && rmap[bars.length], events:evs, num:st.barNums?st.barNums[bi]:null, multi:(st.multi && !evs.length)?st.multi[bi]:1, label:st.labels?st.labels[bi]:null, chords:[]});
     });
   }
   const useNums=bars.filter(b=>b.num!==null).length>=bars.length*0.5;
@@ -1367,7 +1430,7 @@ function trackBars(t, o){
     if(!t.roleTouched){ const n=P.systems[0]?P.systems[0].n:6; t.role=(n<=5||/bass/i.test(t.name))?'lh':'auto'; }
     const tu=textTuning(t);
     const capo=t.capoAuto && P.capo!==null ? P.capo : t.capo;
-    const r=textBars(P, {tuning:tu, capo, octave:t.octave}, o);
+    const r=textBars(P, {tuning:tu, capo, octave:t.octave, rhythms:t.rhythms}, o);
     const ft=r.meta.firstTun;
     const src = t.tuningSel!=='auto' ? 'gewählt' : ft && ft.src==='given' ? 'aus dem Text' : ft && ft.src==='labels' ? 'aus den Saitennamen' : 'Standard';
     t.info = P.systems.length ? `${P.systems.length} ${P.systems.length===1?'Tab-Zeile':'Tab-Zeilen'} · ${r.bars.length} ${r.bars.length===1?'Takt':'Takte'} · ${r.meta.notes} Töne · Stimmung ${ft?tuningText(ft.tun):''} (${src})${capo?` · Capo ${capo}${t.capoAuto&&P.capo!==null?' (aus dem Text)':''}`:''}` : '';
@@ -1381,7 +1444,7 @@ function trackBars(t, o){
     if(t.tuningSel==='custom') tu=tuningFromString(t.custom);
     else if(t.tuningSel!=='auto') tu=tuningFromString(t.tuningSel);
     else if(t.parsed.tuningLetters) tu=tuningFromLetters(t.parsed.tuningLetters);
-    const bars=pdfBars(t.parsed, tu, t.capo, t.octave, o.B, o.rhythm);
+    const bars=pdfBars(t.parsed, tu, t.capo, t.octave, o.B, o.rhythm, barRhythmMap(t.rhythms));
     const ns=t.parsed.staves[0]?t.parsed.staves[0].nStrings:6;
     const notes=bars.reduce((a,b)=>a+b.events.reduce((c,e)=>c+e.midi.length,0),0);
     t.info=`${t.parsed.staves.length} Tab-Zeilen · ${bars.length} Takte · ${notes} Töne · Stimmung ${tuningText(tu||defaultTuning(ns))}${tu?'':' (Standard)'}`;
@@ -1496,6 +1559,7 @@ function render(){
     save();
     if(!act.length){ lastScore=null; drawScore(false); setButtons(false); setStatus(tracks.length?'Alle Spuren sind ausgeschaltet.':''); return; }
     const {bars, inN, outN}=mergeTracks(list, o);
+    barSrc=barSources(list, bars.length).map(a=>a.map(x=>Object.assign(x,{t:act[x.k]})).filter(x=>x.t.kind==='text'||x.t.kind==='pdf'));
     const all=bars.flatMap(b=>[...b.hands.rh, ...b.hands.lh].flatMap(e=>e.midi));
     if(!all.length){ lastScore=null; drawScore(false); setButtons(false); setStatus('Noch keine Töne erkannt.', true); return; }
     const fifths=o.key==='auto' ? detectKey(all) : +o.key;
@@ -1520,6 +1584,7 @@ function makeNotes(dur, keys, clef, rest, on){
 let layout=[];
 function drawScore(forPrint){
   const box=$('score'); box.innerHTML=''; layout=[]; hlEl=null;
+  const reopen=menuGi; menuGi=-1; $('barHint').hidden=true;
   const S=lastScore;
   if(!S){ box.innerHTML='<p class="ph">Hier erscheinen die Klaviernoten.</p>'; return; }
   const {bars, fifths, o}=S;
@@ -1641,6 +1706,7 @@ function drawScore(forPrint){
     const t0=tTop-14, t1=bBot+14;
     marks.forEach(m=>{ layout[m.gi]={div, l:m.x/W*100, w:m.w/W*100, t:(t0-y0)/h*100, h:(t1-t0)/h*100}; });
   }
+  if(!forPrint) syncBarUI(reopen);
 }
 
 /* ---------- Anhören ---------- */
@@ -1717,6 +1783,79 @@ function stopPlay(){
   $('btnPlay').textContent='▶ Anhören';
 }
 
+/* ---------- Rhythmus je Takt: Takt antippen ---------- */
+let barSrc=[], menuGi=-1, menuFocus=null;
+const rhythmName=r=>(BAR_RHYTHMS.find(x=>x[0]===r)||['',r])[1];
+function ownRhythms(srcs){ return [...new Set(srcs.filter(x=>x.bar.rhythm).map(x=>rhythmName(x.bar.rhythm)))]; }
+/* Nach dem Zeichnen: über jeden Takt mit Text- oder PDF-Tönen eine unsichtbare Schaltfläche legen */
+function syncBarUI(reopen){
+  layout.forEach((L,gi)=>{
+    const srcs=barSrc[gi]; if(!L || !srcs || !srcs.length) return;
+    const own=ownRhythms(srcs);
+    const b=document.createElement('button'); b.type='button'; b.className='rtap'; b.dataset.gi=gi;
+    b.setAttribute('aria-label', `Takt ${gi+1}: Rhythmus ändern${own.length?` (jetzt ${own.join(', ')})`:''}`);
+    b.setAttribute('aria-haspopup','dialog'); b.setAttribute('aria-expanded','false');
+    Object.assign(b.style, {left:L.l+'%', width:L.w+'%', top:L.t+'%', height:L.h+'%'});
+    if(own.length){ const m=document.createElement('span'); m.className='rmark'; m.textContent=own.join(' · '); b.appendChild(m); }
+    b.addEventListener('click', ()=>{ if(menuGi===gi) closeBarMenu(true); else openBarMenu(gi); });
+    L.div.appendChild(b);
+  });
+  updateBarHint();
+  if(reopen>=0) openBarMenu(reopen, menuFocus);
+  menuFocus=null;
+}
+function updateBarHint(){
+  const h=$('barHint'), seen=new Set();
+  if(!barSrc.some(a=>a.length)){ h.hidden=true; return; }
+  barSrc.forEach(a=>a.forEach(x=>{ if(x.bar.rhythm) seen.add(x.t.id+':'+x.src); }));
+  const n=seen.size; h.textContent='';
+  if(!n) h.append('Rhythmus in einem Takt falsch geschätzt? Takt im Notenbild antippen und nur dort Achtel, Sechzehntel oder Triolen wählen.');
+  else {
+    h.append(`${n} ${n===1?'Takt hat':'Takte haben'} einen eigenen Rhythmus (Takt antippen zum Ändern). `);
+    const b=document.createElement('button'); b.type='button'; b.className='lnk'; b.textContent='Alle zurücksetzen';
+    b.addEventListener('click', ()=>{ new Set(barSrc.flatMap(a=>a.map(x=>x.t))).forEach(t=>{ t.rhythms=[]; }); render(); });
+    h.append(b);
+  }
+  h.hidden=false;
+}
+function openBarMenu(gi, focus){
+  closeBarMenu();
+  const srcs=barSrc[gi], L=layout[gi], box=$('score'); if(!srcs || !srcs.length || !L || !lastScore) return;
+  const o=lastScore.o, global=o.rhythm, list=BAR_RHYTHMS.filter(x=>x[0]!=='3' || tripOK(o));
+  const same=[]; barSrc.forEach((a,j)=>{ if(j!==gi && a.some(y=>srcs.some(x=>x.t===y.t && x.src===y.src))) same.push(j+1); });
+  const m=document.createElement('div'); m.id='barMenu'; m.setAttribute('role','dialog'); m.setAttribute('aria-label',`Rhythmus für Takt ${gi+1}`);
+  m.innerHTML=`<div class="bmh"><span>Takt ${gi+1} · Rhythmus</span><button type="button" class="ic" data-x aria-label="Schließen">✕</button></div>`+
+    srcs.map((x,si)=>{ const cur=x.bar.rhythm||global;
+      return (srcs.length>1 ? `<p class="bmt">${escH(x.t.name)}</p>` : '')+`<div class="bmg" role="group" aria-label="Rhythmus ${escH(x.t.name)}">`+
+        list.map(([v,l])=>`<button type="button" data-s="${si}" data-r="${v}" aria-pressed="${v===cur}">${l}</button>`).join('')+
+        `<button type="button" data-s="${si}" data-r="" ${x.bar.rhythm?'':'disabled'}>Zurücksetzen</button></div>`; }).join('')+
+    `<p class="bmn">Gilt nur für diesen Takt${srcs.length>1?' der jeweiligen Spur':''}${same.length?`, auch in ${same.length>1?'seinen Wiederholungen':'seiner Wiederholung'} (Takt ${same.slice(0,6).join(', ')}${same.length>6?' …':''})`:''}. Ohne eigene Wahl gilt „Rhythmus bei Text-Tabs“: ${escH($('rhythm').selectedOptions[0].text)}.</p>`;
+  m.addEventListener('click', e=>{
+    const b=e.target.closest('button'); if(!b) return;
+    if(b.hasAttribute('data-x')){ closeBarMenu(true); return; }
+    const x=srcs[+b.dataset.s]; if(!x) return;
+    x.t.rhythms=setBarRhythm(x.t.rhythms, x.src, x.bar.sig, b.dataset.r, global);
+    menuGi=gi; menuFocus={s:b.dataset.s, r:b.dataset.r}; render(); // zeichnet neu und öffnet das Menü für denselben Takt wieder
+  });
+  box.appendChild(m);
+  const br=box.getBoundingClientRect(), dr=L.div.getBoundingClientRect();
+  m.style.left=Math.max(0, Math.min(dr.left-br.left+L.l/100*dr.width, box.clientWidth-m.offsetWidth))+'px';
+  m.style.top=Math.round(dr.top-br.top+(L.t+L.h)/100*dr.height+4)+'px';
+  menuGi=gi;
+  const tap=L.div.querySelector(`.rtap[data-gi="${gi}"]`); if(tap){ tap.classList.add('on'); tap.setAttribute('aria-expanded','true'); }
+  const f=m.querySelector(focus ? `[data-s="${focus.s}"][data-r="${focus.r}"]` : '[aria-pressed=true]') || m.querySelector('[data-r]');
+  if(f && !f.disabled) f.focus({preventScroll:true});
+  const r=m.getBoundingClientRect(); if(r.bottom>window.innerHeight || r.top<0) m.scrollIntoView({block:'nearest', behavior:reduced?'auto':'smooth'});
+}
+function closeBarMenu(back){
+  const m=$('barMenu'); if(m) m.remove();
+  const tap=document.querySelector('#score .rtap.on');
+  if(tap){ tap.classList.remove('on'); tap.setAttribute('aria-expanded','false'); if(back) tap.focus({preventScroll:true}); }
+  menuGi=-1;
+}
+document.addEventListener('pointerdown', e=>{ if(menuGi>=0 && !(e.target.closest && e.target.closest('#barMenu, #score .rtap'))) closeBarMenu(); });
+document.addEventListener('keydown', e=>{ if(e.key==='Escape' && menuGi>=0) closeBarMenu(true); });
+
 /* ---------- Dateien ---------- */
 function baseName(n){ return n.replace(/\.[^.]+$/,'').replace(/[_]+/g,' ').trim(); }
 async function addFiles(files){
@@ -1762,6 +1901,7 @@ function save(){
       const s={title:$('title').value, bpm:$('bpm').value}; OPT_IDS.forEach(id=>s[id]=$(id).value);
       const t=tracks.filter(x=>x.kind==='text'||x.kind==='chords').map(x=>({kind:x.kind, pattern:x.pattern, chordLen:x.chordLen, name:x.name, text:x.text, tuningSel:x.tuningSel, custom:x.custom, capo:x.capo, capoAuto:x.capoAuto,
         octave:x.octave, offset:x.offset, role:x.role, roleTouched:x.roleTouched, active:x.active, example:!!x.example}));
+      tracks.filter(x=>x.kind==='text'||x.kind==='chords').forEach((x,k)=>{ if(x.kind==='text' && Array.isArray(x.rhythms) && x.rhythms.length) t[k].rhythms=x.rhythms; });
       localStorage.setItem(KEY, JSON.stringify({s, t}));
     }catch(e){}
   }, 400);
