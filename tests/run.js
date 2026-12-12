@@ -865,5 +865,83 @@ test('MusicXML mit Pedal ist wohlgeformt, ohne Klavier-Modus unverändert', () =
   if (!lint.error && lint.status !== 0) throw new Error('xmllint: ' + lint.stderr);
 });
 
+/* ---------- Anhören und Üben ---------- */
+const evs = list => list.map(([on, dur, midi, tied]) => ({ on, dur, midi, tied: tied || [] }));
+const pb = (rh, lh = [], x = {}) => Object.assign({ ts: { num: 4, den: 4 }, label: null, repStart: false, repEnd: false, times: 0, alt: 0,
+  hands: { rh: evs(rh), lh: evs(lh) } }, x);
+const nt = n => `${n.h}${A.noteName(n.m)}@${num(n.st)}-${num(n.en)}`;
+const clk = p => p.clicks.map(c => num(c.t) + (c.down ? '!' : ''));
+
+test('Zeitplan: Tempo in Prozent, beide Hände', () => {
+  const B = [pb([[0, 1, [72]], [1, 1, [74]]], [[0, 2, [48]]]), pb([[0, 4, [76]]])];
+  const p = A.playPlan(B, { bpm: 120, speed: 1 });
+  eq(p.notes.map(nt), ['lhC3@0-1', 'rhC5@0-0.5', 'rhD5@0.5-1', 'rhE5@2-4']);
+  eq([p.pre, p.len, p.from, p.to], [0, 4, 1, 2]);
+  eq(p.marks, [{ t: 0, bi: 0 }, { t: 2, bi: 1 }]);
+  const s = A.playPlan(B, { bpm: 120, speed: 0.5 });
+  eq(num(s.len), 8, 'halbes Tempo, doppelte Länge');
+  eq(nt(s.notes[3]), 'rhE5@4-8');
+  eq(num(A.playPlan(B, { bpm: 120, speed: 2 }).len), 2, 'doppeltes Tempo');
+});
+
+test('Zeitplan: Takte von–bis mit Wiederholung und Bindebogen', () => {
+  const B = [pb([[0, 4, [60]]]), pb([[0, 4, [62]]], [], { repStart: true }), pb([[0, 4, [62], [62]]]),
+    pb([[0, 4, [64]]], [], { repEnd: true, times: 2 }), pb([[0, 4, [65]]])];
+  const p = A.playPlan(B, { bpm: 60, from: 2, to: 4 });
+  eq(p.marks.map(m => m.bi), [1, 2, 3, 1, 2, 3], 'beide Durchgänge der Wiederholung');
+  eq(p.notes.map(nt), ['rhD4@0-8', 'rhE4@8-12', 'rhD4@12-20', 'rhE4@20-24'], 'gebundene Töne zusammengefasst');
+  eq(p.len, 24);
+  eq(A.playPlan(B, { bpm: 60, from: 4, to: 2 }).marks.map(m => m.bi), [1, 2, 3, 1, 2, 3], 'vertauschte Grenzen');
+  eq(A.playPlan(B, { bpm: 60, from: 9, to: 0 }).marks.map(m => m.bi), [4], 'Grenzen auf das Stück begrenzt');
+  eq(A.playPlan(B, { bpm: 60 }).marks.length, 8, 'ganzes Stück');
+});
+
+test('Einzähler: 4/4, 3/4 und 6/8 in punktierten Vierteln', () => {
+  const p = A.playPlan([pb([[0, 4, [60]]])], { bpm: 120, countIn: 1 });
+  eq(clk(p), ['0!', '0.5', '1', '1.5']);
+  eq([p.pre, p.notes[0].st], [2, 0], 'Töne zählen ab dem Ende des Einzählers');
+  eq(clk(A.playPlan([pb([[0, 3, [60]]], [], { ts: { num: 3, den: 4 } })], { bpm: 120, countIn: 1 })), ['0!', '0.5', '1']);
+  const p68 = A.playPlan([pb([[0, 3, [60]]], [], { ts: { num: 6, den: 8 } })], { bpm: 120, countIn: 2 });
+  eq(clk(p68), ['0!', '0.75', '1.5!', '2.25']);
+  eq(p68.pre, 3);
+  eq(A.playPlan([pb([[0, 4, [60]]])], { bpm: 120 }).clicks, [], 'ohne Einzähler');
+});
+
+test('Mitlaufender Takt mit Einzähler und Schleife', () => {
+  const B = [pb([[0, 4, [60]]]), pb([[0, 4, [62]]]), pb([[0, 4, [64]]])];
+  const p = A.playPlan(B, { bpm: 60, from: 2, to: 3, countIn: 1 });
+  eq([p.from, p.to, p.pre, p.len], [2, 3, 4, 8]);
+  eq([0, 3.9, 4, 7.9, 8, 11.9].map(t => A.planBar(p, t, false)), [-1, -1, 1, 1, 2, 2]);
+  eq([12, 16.5].map(t => A.planBar(p, t, false)), [-1, -1], 'ohne Schleife zu Ende');
+  eq([12, 16.5, 20.1].map(t => A.planBar(p, t, true)), [1, 2, 1], 'in der Schleife');
+});
+
+test('Beispiel-Tab: Abschnitte und Zeitplan mit Wiederholungen', () => {
+  const { r } = bars(A.EXAMPLE);
+  eq(A.sectionRanges(r.bars), [{ label: 'Intro', from: 1, to: 4 }, { label: 'Strophe', from: 5, to: 8 }, { label: 'Schluss', from: 9, to: 9 }]);
+  const m = A.mergeTracks([{ bars: r.bars, role: 'auto', offset: 0 }], O);
+  eq(A.playPlan(m.bars, { bpm: 60 }).len, 17 * 4, '2×4 + 2×4 + 1 Takte');
+  const s = A.playPlan(m.bars, { bpm: 60, from: 5, to: 8 });
+  eq([s.marks.length, s.len], [8, 32], 'Strophe mit Wiederholung');
+  eq(s.notes.every(n => n.h === 'rh' || n.h === 'lh'), true, 'Hand an jedem Ton');
+});
+
+test('Klavierklang: nächste Stützstelle und Verstimmung', () => {
+  const s = m => { const x = A.sampleFor(m); return x.name + ' ' + num(x.rate); };
+  eq([60, 61, 62, 63, 69, 21, 20, 108, 110].map(s), ['C4 1', 'C4 1.059', 'Ds4 0.944', 'Ds4 1', 'A4 1', 'A0 1', 'A0 0.944', 'C8 1', 'C8 1.122']);
+  const names = [...new Set(Array.from({ length: 128 }, (_, m) => A.sampleFor(m).name))];
+  eq(names.length, 30, '30 Stützstellen von A0 bis C8');
+  const fs = require('fs'), path = require('path'), dir = path.join(__dirname, '..', 'klang', 'salamander');
+  if (fs.existsSync(dir)) eq(names.filter(n => !fs.existsSync(path.join(dir, n + '.mp3'))), [], 'fehlende Dateien in klang/salamander');
+});
+
+test('Üben mit Klavier-Modus: Pedal hält den Ton auch im Übe-Plan', () => {
+  const bar = { ts: { num: 4, den: 4 }, pedal: [{ on: 0, off: 4 }], hands: { rh: [{ on: 0, dur: 0.5, midi: [64], tied: [] }], lh: [{ on: 2, dur: 0.5, midi: [40], tied: [] }] } };
+  const p = A.playPlan([bar], { bpm: 60, speed: 1 });
+  eq(p.notes.map(n => n.m + ':' + n.st + '-' + n.en), ['64:0-4', '40:2-4']);
+  const p2 = A.playPlan([Object.assign({}, bar, { pedal: [] })], { bpm: 120, speed: 0.5 });
+  eq(p2.notes.map(n => n.m + ':' + n.st + '-' + n.en), ['64:0-0.5', '40:2-2.5'], 'ohne Pedal wie notiert, halbes Tempo');
+});
+
 console.log(`\n${passed} bestanden, ${failed} fehlgeschlagen`);
 process.exit(failed ? 1 : 0);

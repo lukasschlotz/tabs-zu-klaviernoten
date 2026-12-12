@@ -20,5 +20,8 @@ NAMES.push('b64uEncode', 'b64uDecode', 'inflateRaw', 'cleanTrack', 'cleanState',
 // Klavier-Modus
 NAMES.push('harmonySegs', 'pianoMode', 'pedalMarks', 'pedalHold');
 
+// Üben und Klavierklang
+NAMES.push('playPlan', 'planBar', 'sampleFor', 'sectionRanges');
+
 module.exports = new Function(code + '\n' + example + '\nreturn {' +
   NAMES.map(n => `${n}: typeof ${n} !== 'undefined' ? ${n} : undefined`).join(', ') + '};')();
