@@ -62,6 +62,10 @@ label.chk{display:flex;align-items:center;gap:8px;color:var(--ink);font-size:15p
 details.opts{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:0 12px}
 details.opts summary{cursor:pointer;font-weight:600;min-height:48px;display:flex;align-items:center}
 .ogrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding-bottom:12px}
+@media(min-width:600px){details.ueben .ogrid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+details.ueben .spd{grid-column:1/-1}
+details.ueben output{color:var(--ink);font-weight:600}
+details.ueben input[type=range]{padding:0;border:0;background:none;accent-color:var(--acc)}
 #status{margin:0;font-size:14px;color:var(--mute);min-height:1.5em}
 #status.err{color:var(--warn)}
 .main{display:grid;gap:12px}
@@ -181,6 +185,27 @@ details.opts summary{cursor:pointer;font-weight:600;min-height:48px;display:flex
       <button id="btnXml" disabled>MusicXML</button>
       <button id="btnCopy" disabled>MusicXML kopieren</button>
     </div>
+    <details class="opts ueben" id="ueben">
+      <summary>Üben: Tempo, Einzähler, Schleife, Hände</summary>
+      <div class="ogrid">
+        <label class="spd"><span>Übe-Tempo: <output id="speedOut" for="speed">100 %</output></span><input id="speed" type="range" min="40" max="200" step="5" value="100"></label>
+        <label>Abschnitt
+          <select id="section"><option value="">Ganzes Stück</option></select>
+        </label>
+        <label>Von Takt<input id="from" type="number" min="1" inputmode="numeric" placeholder="Anfang"></label>
+        <label>Bis Takt<input id="to" type="number" min="1" inputmode="numeric" placeholder="Ende"></label>
+        <label class="chk"><input id="loop" type="checkbox"> In Schleife</label>
+        <label>Einzähler
+          <select id="countIn"><option value="0">Aus</option><option value="1">1 Takt</option><option value="2">2 Takte</option></select>
+        </label>
+        <label>Hände
+          <select id="hands"><option value="both">Beide Hände</option><option value="rh">Nur rechte Hand</option><option value="lh">Nur linke Hand</option></select>
+        </label>
+        <label>Klang
+          <select id="sound"><option value="piano">Klavier</option><option value="synth">Einfacher Synthesizer</option></select>
+        </label>
+      </div>
+    </details>
     <p class="hint" id="frameHint" hidden>In dieser eingebetteten Ansicht sperrt der Browser Drucken und Downloads. Drucken und Herunterladen klappen in der <a href="https://lukasschlotz.github.io/tabs-zu-klaviernoten/" target="_blank" rel="noopener">öffentlichen Version</a>; hier geht „MusicXML kopieren“ und dann in MuseScore öffnen.</p>
     <textarea id="xmlbox" readonly aria-label="MusicXML-Text"></textarea>
     <div class="paper"><div id="score"><p class="ph">Hier erscheinen die Klaviernoten.</p></div></div>
@@ -217,6 +242,17 @@ details.opts summary{cursor:pointer;font-weight:600;min-height:48px;display:flex
       <li>Akkord-Sheets haben keinen Rhythmus: Jeder Akkord gilt erst einmal einen Takt. Unter „Akkorddauer“ lässt sich das auf einen halben oder zwei Takte ändern; Capo und Stimmung (z. B. Halbton tiefer) werden eingerechnet.</li>
       <li>Shuffle oder Triolen im Text-Tab: Rhythmus auf „Triolen / Shuffle“ stellen. Guitar-Pro-Dateien bringen Triolen selbst mit.</li>
       <li>Auf iPad oder Handy über „Teilen“ → „Zum Home-Bildschirm“ als App ablegen. Nach dem ersten Öffnen klappt sie auch ohne Internet, etwa im Proberaum.</li>
+    </ul>
+  </div>
+  <div>
+    <h2>Üben mit „Anhören“</h2>
+    <ul>
+      <li>„Übe-Tempo“ bremst oder beschleunigt von 40 bis 200 %. Die Grundlage ist das Feld „Tempo“, bei Guitar-Pro-Dateien kommt es aus der Datei.</li>
+      <li>Der Einzähler klickt ein oder zwei Takte vor, der erste Schlag klingt höher.</li>
+      <li>Einen Abschnitt wählen oder Takte von–bis eintragen. Die Taktnummern stehen links über den Takten im Notenbild. Mit „In Schleife“ läuft der Bereich, bis du „Stopp“ drückst.</li>
+      <li>„Nur rechte Hand“ oder „Nur linke Hand“ spielt eine Hand vor, die andere spielst du selbst. Das lässt sich auch während des Abspielens umstellen.</li>
+      <li>Der Takt, der gerade klingt, ist im Notenbild markiert.</li>
+      <li>Der Klavierklang ist ein aufgenommener Flügel (Salamander Grand Piano). Er wird beim ersten Anhören geladen, je nach Stück bis etwa 2 MB, und danach im Browser gespeichert, auch für den Proberaum ohne Internet. Fehlt er, klingt ein einfacher Synthesizer.</li>
     </ul>
   </div>
 </section>
@@ -846,6 +882,54 @@ function playOrder(bars){
 function expandBars(bars){ return playOrder(bars).map(i=>Object.assign({}, bars[i], {repStart:false, repEnd:false, times:0, alt:0})); }
 function altNums(bits){ const a=[]; for(let k=1;k<=8;k++) if(bits & (1<<(k-1))) a.push(k); return a; }
 function altText(bits){ return altNums(bits).map(n=>n+'.').join(' '); }
+
+/* ---------- Anhören und Üben ---------- */
+// Zeitplan in Sekunden. o: {bpm (Viertel pro Minute), speed (1 = 100 %), from, to (Taktnummern wie im Notenbild, 0 = Anfang bzw. Ende), countIn (Takte)}.
+// Ein Durchgang beginnt nach dem Einzähler (pre) und dauert len; in der Schleife wird er wiederholt.
+function playPlan(bars, o){
+  const q=60/(Math.max(10, o.bpm||96)*Math.max(0.1, o.speed||1)), n=bars.length;
+  let a=Math.max(1, Math.min(n, o.from||1)), b=Math.max(1, Math.min(n, o.to||n));
+  if(b<a) [a,b]=[b,a];
+  const order=playOrder(bars).filter(i=>i>=a-1 && i<=b-1);
+  const notes=[], marks=[], last={}; let t=0;
+  for(const bi of order){
+    const bar=bars[bi]; marks.push({t, bi});
+    for(const h of ['rh','lh']) for(const ev of bar.hands[h]) for(const m of ev.midi){
+      const st=t+ev.on*q, en=st+ev.dur*q, key=h+m, pv=last[key];
+      if((ev.tied||[]).includes(m) && pv && Math.abs(pv.en-st)<0.02){ pv.en=en; continue; }
+      const nt={m, st, en, h}; notes.push(nt); last[key]=nt;
+    }
+    t+=bar.ts.num*4/bar.ts.den*q;
+  }
+  notes.sort((x,y)=>x.st-y.st || x.m-y.m);
+  // Einzähler im Takt des ersten Takts; 6/8, 9/8, 12/8 in punktierten Vierteln
+  const clicks=[]; let pre=0;
+  if(order.length && o.countIn>0){
+    const ts=bars[order[0]].ts, B=ts.num*4/ts.den, step=ts.den===8 && ts.num%3===0 && ts.num>3 ? 1.5 : 4/ts.den;
+    for(let k=0;k<o.countIn;k++) for(let x=0;x<B-EPS;x+=step) clicks.push({t:(k*B+x)*q, down:x===0});
+    pre=o.countIn*B*q;
+  }
+  return {notes, marks, clicks, pre, len:t, from:a, to:b};
+}
+// Welcher Takt klingt zur Zeit t (Sekunden ab Start)? -1 im Einzähler und nach dem Ende
+function planBar(plan, t, loop){
+  t-=plan.pre;
+  if(t<0 || !(plan.len>0)) return -1;
+  if(loop) t%=plan.len; else if(t>=plan.len) return -1;
+  let bi=-1; for(const mk of plan.marks){ if(mk.t<=t+1e-9) bi=mk.bi; else break; }
+  return bi;
+}
+// Klavierklang: Stützstellen jede kleine Terz von A0 (21) bis C8 (108), dazwischen per Abspielgeschwindigkeit verstimmt
+function sampleFor(m){
+  const s=Math.max(21, Math.min(108, 21+3*Math.round((m-21)/3)));
+  return {name:{0:'C',3:'Ds',6:'Fs',9:'A'}[s%12]+(Math.floor(s/12)-1), rate:Math.pow(2,(m-s)/12)};
+}
+// Abschnitte (Intro, Chorus …) mit Taktnummern zum Üben
+function sectionRanges(bars){
+  const out=[];
+  bars.forEach((b,i)=>{ if(!b.label) return; if(out.length) out[out.length-1].to=i; out.push({label:b.label, from:i+1, to:bars.length}); });
+  return out;
+}
 
 /* ---------- Spuren zusammenführen ---------- */
 function span(ms){ return ms.length ? ms[ms.length-1]-ms[0] : 0; }
@@ -1501,6 +1585,7 @@ function render(){
     const fifths=o.key==='auto' ? detectKey(all) : +o.key;
     transposeChords(bars, o.transpose, fifths);
     lastScore={bars, fifths, o};
+    uebenBars();
     drawScore(false);
     setButtons(true);
     const dropped=inN-outN;
@@ -1666,56 +1751,146 @@ function voice(n, t0, out, live){
   const o1=ac.createOscillator(); o1.type='triangle'; o1.frequency.value=f; o1.connect(g);
   const o2=ac.createOscillator(); o2.type='sine'; o2.frequency.value=f*2;
   const g2=ac.createGain(); g2.gain.value=0.3; o2.connect(g2); g2.connect(g);
-  [o1,o2].forEach(o=>{ o.start(st); o.stop(en+0.6); live.push(o); });
+  [o1,o2].forEach(o=>{ o.start(st); o.stop(en+0.6); o._end=en+0.6; live.push(o); });
 }
+// Klavierklang (Salamander Grand Piano): wird erst beim ersten Anhören geladen, nur die Töne, die das Stück braucht
+const KLANG='klang/salamander/', piano={}, pianoLoad={};
+let decodeQ=Promise.resolve();
+function loadSamples(names){
+  return Promise.all(names.map(k=>pianoLoad[k] || (pianoLoad[k]=fetch(KLANG+k+'.mp3')
+    .then(r=>{ if(!r.ok) throw new Error('HTTP '+r.status); return r.arrayBuffer(); })
+    .then(buf=>{ // nacheinander entpacken, damit nie alle langen Aufnahmen zugleich im Speicher liegen
+      const p=decodeQ.then(()=>new Promise((res,rej)=>{ const q=ac.decodeAudioData(buf,res,rej); if(q && q.catch) q.catch(()=>{}); })).then(trimSample);
+      decodeQ=p.catch(()=>{}); return p;
+    })
+    .then(b=>{ piano[k]=b; }, e=>{ delete pianoLoad[k]; throw e; }))));
+}
+function trimSample(b){ // Stille am Anfang (mp3-Vorlauf) weg, auf höchstens 6 s kürzen und ausblenden: spart Speicher, wichtig fürs iPad
+  const sr=b.sampleRate, d=b.getChannelData(0), max=Math.floor(sr*6), fade=sr;
+  let off=0; for(let i=0, n=Math.min(d.length, Math.floor(sr*0.15)); i<n; i++) if(Math.abs(d[i])>0.004){ off=Math.max(0, i-24); break; }
+  const len=Math.min(b.length-off, max), out=ac.createBuffer(b.numberOfChannels, len, sr);
+  for(let c=0;c<b.numberOfChannels;c++){
+    const x=out.getChannelData(c); x.set(b.getChannelData(c).subarray(off, off+len));
+    if(b.length-off>max) for(let i=0;i<fade;i++) x[len-fade+i]*=1-i/fade;
+  }
+  return out;
+}
+function pianoVoice(n, t0, out, live){
+  const s=sampleFor(n.m), buf=piano[s.name];
+  if(!buf){ voice(n, t0, out, live); return; }
+  const st=t0+n.st, en=t0+Math.max(n.en, n.st+0.1);
+  const src=ac.createBufferSource(); src.buffer=buf; src.playbackRate.value=s.rate;
+  const g=ac.createGain(); g.gain.setValueAtTime(0.9, st); g.gain.setTargetAtTime(0, en, 0.09);
+  src.connect(g); g.connect(out);
+  const stop=Math.min(en+0.8, st+buf.duration/s.rate);
+  src.start(st); src.stop(stop); src._end=stop; live.push(src);
+}
+function clickVoice(c, t0, out, live){
+  const st=t0+c.t, o=ac.createOscillator(), g=ac.createGain();
+  o.frequency.value=c.down?1760:1175;
+  g.gain.setValueAtTime(0,st); g.gain.linearRampToValueAtTime(c.down?0.9:0.6,st+0.002); g.gain.exponentialRampToValueAtTime(0.001,st+0.07);
+  o.connect(g); g.connect(out); o.start(st); o.stop(st+0.08); o._end=st+0.08; live.push(o);
+}
+const handOn=(h, mode)=>mode==='both' || mode===h ? 1 : 0;
 function startPlay(){
   if(play){ stopPlay(); return; }
   if(!lastScore) return;
   try{ ac=ac || new (window.AudioContext||window.webkitAudioContext)(); }catch(e){ setStatus('Dieser Browser kann keinen Ton abspielen.', true); return; }
+  try{ if(navigator.audioSession) navigator.audioSession.type='playback'; }catch(e){} // iPhone/iPad: auch bei Stummschaltung hörbar
   if(ac.resume) ac.resume().catch(()=>{});
-  const bpm=Math.max(30, Math.min(300, +$('bpm').value || 96)), q=60/bpm;
-  const bars=lastScore.bars, order=playOrder(bars);
-  const notes=[], marks=[], last={}; let t=0;
-  for(const bi of order){
-    const bar=bars[bi]; marks.push({t, bi});
-    for(const h of ['rh','lh']) for(const ev of bar.hands[h]) for(const m of ev.midi){
-      const st=t+ev.on*q, en=st+ev.dur*q, key=h+m, pv=last[key];
-      if(ev.tied.includes(m) && pv && Math.abs(pv.en-st)<0.02){ pv.en=en; continue; }
-      const n={m, st, en}; notes.push(n); last[key]=n;
-    }
-    t+=bar.ts.num*4/bar.ts.den*q;
-  }
-  notes.sort((a,b)=>a.st-b.st);
-  const total=t, t0=ac.currentTime+0.12;
-  const master=ac.createGain(); master.gain.value=0.3;
+  const U=uebenOpts();
+  const plan=playPlan(lastScore.bars, {bpm:bpmNow(), speed:U.speed, from:U.from, to:U.to, countIn:U.countIn});
+  if(!(plan.len>0)) return;
+  const me=play={wait:true};
+  $('btnPlay').textContent='■ Stopp';
+  const go=()=>{ if(play===me) runPlan(plan, U); };
+  const need=U.sound==='piano' ? [...new Set(plan.notes.map(n=>sampleFor(n.m).name))].filter(k=>!piano[k]) : [];
+  if(!need.length){ go(); return; }
+  const st=$('status'), msg=st.textContent, err=st.className==='err', wait='Lade Klavierklang …';
+  setStatus(wait);
+  loadSamples(need).then(()=>{ if(st.textContent===wait) setStatus(msg, err); go(); }, e=>{
+    console.warn('Klavierklang:', e);
+    setStatus('Der Klavierklang ließ sich nicht laden, darum klingt es einfacher. Einmal mit Internet anhören, danach klappt er auch offline.', true);
+    go();
+  });
+}
+function runPlan(plan, U){
+  const t0=ac.currentTime+0.12;
+  const master=ac.createGain(); master.gain.value=U.sound==='piano' ? 0.7 : 0.3;
   const comp=ac.createDynamicsCompressor(); master.connect(comp); comp.connect(ac.destination);
-  const live=[]; let ni=0;
+  const hg={};
+  for(const h of ['rh','lh']){ hg[h]=ac.createGain(); hg[h].gain.value=handOn(h, $('hands').value); hg[h].connect(master); }
+  const sing=U.sound==='piano' ? pianoVoice : voice;
+  const live=[]; let ni=0, ci=0, pass=0;
   const tick=()=>{
-    const now=ac.currentTime-t0;
-    while(ni<notes.length && notes[ni].st<now+0.6){ voice(notes[ni], t0, master, live); ni++; }
-    if(now>total+0.4) stopPlay();
+    const now=ac.currentTime-t0, ahead=now+0.6, loop=$('loop').checked;
+    while(ci<plan.clicks.length && plan.clicks[ci].t<ahead){ clickVoice(plan.clicks[ci], t0, master, live); ci++; }
+    for(;;){
+      const base=plan.pre+pass*plan.len;
+      if(ni<plan.notes.length){ const n=plan.notes[ni]; if(base+n.st>=ahead) break; sing(n, t0+base, hg[n.h], live); ni++; }
+      else if(loop && base+plan.len<ahead){ pass++; ni=0; }
+      else break;
+    }
+    const c=ac.currentTime; let k=0; for(const x of live) if(x._end>c) live[k++]=x; live.length=k;
+    if(!loop && now>plan.pre+(pass+1)*plan.len+0.4) stopPlay();
   };
-  play={master, live, iv:setInterval(tick,100), raf:0};
+  play={master, live, hg, iv:setInterval(tick,100), raf:0};
   tick();
   let cur=-2;
   const frame=()=>{
     if(!play) return;
-    const now=ac.currentTime-t0; let bi=-1;
-    for(const mk of marks){ if(mk.t<=now) bi=mk.bi; else break; }
+    const now=ac.currentTime-t0, bi=now<plan.pre+(pass+1)*plan.len ? planBar(plan, now, true) : -1;
     if(bi!==cur){ cur=bi; highlight(bi); }
     play.raf=requestAnimationFrame(frame);
   };
   play.raf=requestAnimationFrame(frame);
-  $('btnPlay').textContent='■ Stopp';
 }
 function stopPlay(){
   if(!play) return;
   clearInterval(play.iv); cancelAnimationFrame(play.raf);
   try{ play.master.disconnect(); }catch(e){}
-  play.live.forEach(o=>{ try{ o.stop(); }catch(e){} });
+  (play.live||[]).forEach(o=>{ try{ o.stop(); }catch(e){} });
   play=null; highlight(-1);
   $('btnPlay').textContent='▶ Anhören';
 }
+function replay(){ if(play){ stopPlay(); startPlay(); } }
+
+/* ---------- Üben: Tempo, Einzähler, Schleife, Hände, Klang ---------- */
+const UKEY='tabklavier.ueben', U_IDS=['speed','countIn','hands','sound'];
+function bpmNow(){ return Math.max(30, Math.min(300, +$('bpm').value || 96)); }
+function uebenOpts(){
+  const bar=id=>Math.max(0, parseInt($(id).value,10)||0);
+  return {speed:(+$('speed').value||100)/100, countIn:+$('countIn').value, sound:$('sound').value, from:bar('from'), to:bar('to')};
+}
+function showSpeed(){ const p=+$('speed').value||100; $('speedOut').textContent=`${p} % · ${Math.round(bpmNow()*p/100)} BPM`; }
+function matchSection(){ const v=($('from').value||'')+'-'+($('to').value||''), sel=$('section'); sel.value=[...sel.options].some(o=>o.value===v) ? v : ''; }
+function uebenBars(){ // nach jedem Umrechnen: Abschnitte und Taktbereich an das Stück anpassen
+  const n=lastScore ? lastScore.bars.length : 0, sel=$('section');
+  sel.innerHTML='<option value="">Ganzes Stück</option>'+(lastScore ? sectionRanges(lastScore.bars) : []).map(s=>
+    `<option value="${s.from}-${s.to}">${escH(s.label)} (${s.to>s.from ? `Takt ${s.from}–${s.to}` : `Takt ${s.from}`})</option>`).join('');
+  ['from','to'].forEach(id=>{ const el=$(id); el.max=n||''; if(+el.value>n) el.value=''; });
+  matchSection(); showSpeed();
+}
+function saveUeben(){ try{ const s={open:$('ueben').open}; U_IDS.forEach(id=>s[id]=$(id).value); localStorage.setItem(UKEY, JSON.stringify(s)); }catch(e){} }
+function restoreUeben(){
+  try{
+    const s=JSON.parse(localStorage.getItem(UKEY)||'null'); if(!s) return;
+    U_IDS.forEach(id=>{ const el=$(id), v=s[id]; if(v!==undefined && (el.tagName!=='SELECT' || [...el.options].some(o=>o.value===String(v)))) el.value=String(v); });
+    if(s.open) $('ueben').open=true;
+  }catch(e){}
+}
+$('speed').addEventListener('input', showSpeed);
+$('speed').addEventListener('change', ()=>{ saveUeben(); replay(); });
+$('bpm').addEventListener('input', showSpeed);
+$('countIn').addEventListener('change', saveUeben);
+$('sound').addEventListener('change', ()=>{ saveUeben(); replay(); });
+$('hands').addEventListener('change', ()=>{
+  saveUeben();
+  if(play && play.hg) for(const h of ['rh','lh']) play.hg[h].gain.setTargetAtTime(handOn(h, $('hands').value), ac.currentTime, 0.02);
+});
+$('section').addEventListener('change', ()=>{ const [a,b]=$('section').value.split('-'); $('from').value=a||''; $('to').value=b||''; replay(); });
+['from','to'].forEach(id=>$(id).addEventListener('change', ()=>{ matchSection(); replay(); }));
+$('ueben').addEventListener('toggle', saveUeben);
 
 /* ---------- Dateien ---------- */
 function baseName(n){ return n.replace(/\.[^.]+$/,'').replace(/[_]+/g,' ').trim(); }
@@ -1846,6 +2021,7 @@ else {
     navigator.serviceWorker.register('sw.js').catch(()=>{});
   }
   if(!restore()) tracks=[newTrack('text',{name:'Beispiel: Gitarre 2', text:EXAMPLE, example:true})];
+  restoreUeben();
   renderTracks(); render();
 }
 }

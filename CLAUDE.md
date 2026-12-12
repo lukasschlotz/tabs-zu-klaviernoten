@@ -10,7 +10,7 @@ Statische Seite ohne Build-Schritt und ohne Server-Teil, veröffentlicht über G
 ## Regeln
 - Vor jedem Commit `node tests/run.js`. Neue Funktionen im PURE-Teil in `tests/harness.js` (NAMES) eintragen und testen. GitHub Actions führt die Tests bei jedem Push aus.
 - Keine fremden Server einbinden (Datenschutz): Bibliotheken liegen in `lib/`, Schriften in `fonts/`, Lizenzen in `lizenzen/` und auf `impressum.html`.
-- Offline-Speicher `sw.js`: bei Änderungen in `lib/`, `fonts/` oder `icons/` die `VERSION` hochzählen.
+- Offline-Speicher `sw.js`: bei Änderungen in `lib/`, `fonts/` oder `icons/` die `VERSION` hochzählen. Der Klavierklang in `klang/` wird erst beim ersten Anhören geladen und liegt in einem eigenen Speicher: bei Änderungen dort `KLANG` hochzählen.
 - Commits mit der GitHub-noreply-Adresse aus der repo-lokalen git-Konfiguration, nie mit einer privaten Mail.
 - Veröffentlichen heißt: Push auf `main`. Nach etwa einer Minute ist https://lukasschlotz.github.io/tabs-zu-klaviernoten/ aktuell.
 

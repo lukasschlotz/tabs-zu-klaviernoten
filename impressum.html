@@ -43,7 +43,7 @@ button:hover{border-color:var(--acc)}
 
 <h2>Datenschutz</h2>
 <div class="box">
-  <p><strong>Kurz gesagt:</strong> Keine Cookies, keine Statistik, keine Werbung. Tabs und Dateien, die du einfügst oder lädst, verlassen deinen Browser nicht. Schriften und Programmbibliotheken kommen vom selben Server wie die Seite, es werden keine fremden Dienste aufgerufen.</p>
+  <p><strong>Kurz gesagt:</strong> Keine Cookies, keine Statistik, keine Werbung. Tabs und Dateien, die du einfügst oder lädst, verlassen deinen Browser nicht. Schriften, Programmbibliotheken und der Klavierklang kommen vom selben Server wie die Seite, es werden keine fremden Dienste aufgerufen.</p>
 </div>
 
 <h3>Verantwortlich</h3>
@@ -53,7 +53,7 @@ button:hover{border-color:var(--acc)}
 <p>Die Seite liegt bei GitHub Pages, einem Dienst der GitHub, Inc. (USA). Beim Aufruf verarbeitet GitHub technisch notwendige Daten wie deine IP-Adresse, den Zeitpunkt, die aufgerufene Datei und die Browserkennung, um die Seite auszuliefern. Nach eigener Angabe speichert GitHub die IP-Adresse der Besucher aus Sicherheitsgründen. Dabei können Daten in die USA übertragen werden. Rechtsgrundlage ist Art. 6 Abs. 1 lit. f DSGVO: das berechtigte Interesse, die Seite sicher und zuverlässig bereitzustellen. Ich selbst erhalte von diesen Daten nichts. Näheres in der <a href="https://docs.github.com/de/site-policy/privacy-policies/github-general-privacy-statement" target="_blank" rel="noopener">Datenschutzerklärung von GitHub</a>.</p>
 
 <h3>Was in deinem Browser bleibt</h3>
-<p>Damit deine Tabs und Einstellungen beim nächsten Besuch wieder da sind, speichert die Seite sie im lokalen Speicher deines Browsers (localStorage). Sie werden nicht übertragen. Guitar-Pro-Dateien und PDFs werden nur in deinem Browser gelesen, auch das Vorspielen läuft dort.</p>
+<p>Damit deine Tabs und Einstellungen beim nächsten Besuch wieder da sind, speichert die Seite sie im lokalen Speicher deines Browsers (localStorage). Sie werden nicht übertragen. Guitar-Pro-Dateien und PDFs werden nur in deinem Browser gelesen, auch das Vorspielen läuft dort. Den Klavierklang lädt die Seite erst beim ersten Anhören und hält ihn dann im Browser-Speicher, damit er auch ohne Internet klingt.</p>
 <p><button id="clear" type="button">Gespeicherte Eingaben löschen</button><span class="ok" id="ok" role="status"></span></p>
 
 <h3>Deine Rechte</h3>
@@ -68,13 +68,14 @@ button:hover{border-color:var(--acc)}
   <li><a href="https://www.alphatab.net/" target="_blank" rel="noopener">alphaTab</a> 1.9.0 zum Lesen von Guitar-Pro-Dateien, <a href="lizenzen/alphatab-MPL-2.0.txt">Mozilla Public License 2.0</a>. Unverändert übernommen; der Quelltext steht auf <a href="https://github.com/CoderLine/alphaTab" target="_blank" rel="noopener">github.com/CoderLine/alphaTab</a>.</li>
   <li><a href="https://mozilla.github.io/pdf.js/" target="_blank" rel="noopener">PDF.js</a> 3.11.174 zum Lesen von Tab-PDFs, <a href="lizenzen/pdfjs-Apache-2.0.txt">Apache License 2.0</a></li>
   <li>Schriften Archivo und JetBrains Mono, je <a href="lizenzen/archivo-OFL-1.1.txt">SIL Open Font License 1.1</a> (<a href="lizenzen/jetbrains-mono-OFL-1.1.txt">JetBrains Mono</a>), über Fontsource</li>
+  <li>Klavierklang „Salamander Grand Piano V3“ von Alexander Holm, <a href="lizenzen/salamander-piano-CC-BY-3.0.txt">Creative Commons Namensnennung 3.0 (CC BY 3.0)</a>. Auswahl von 30 Tönen und mp3-Fassung aus dem <a href="https://github.com/Tonejs/audio" target="_blank" rel="noopener">Audio-Archiv von Tone.js</a>, unverändert übernommen; die Töne dazwischen entstehen beim Abspielen durch Verstimmen.</li>
 </ul>
 <p class="small">Stand: Dezember 2026</p>
 </main>
 <script>
 document.getElementById('clear').addEventListener('click',()=>{
   let msg='Gelöscht.';
-  try{ localStorage.removeItem('tabklavier.v1'); }catch(e){ msg='Der Browser lässt das hier nicht zu.'; }
+  try{ localStorage.removeItem('tabklavier.v1'); localStorage.removeItem('tabklavier.ueben'); }catch(e){ msg='Der Browser lässt das hier nicht zu.'; }
   document.getElementById('ok').textContent=msg;
 });
 </script>
