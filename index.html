@@ -62,6 +62,16 @@ label.chk{display:flex;align-items:center;gap:8px;color:var(--ink);font-size:15p
 details.opts{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:0 12px}
 details.opts summary{cursor:pointer;font-weight:600;min-height:48px;display:flex;align-items:center}
 .ogrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding-bottom:12px}
+.songs summary .cur{color:var(--mute);font-weight:400;margin-left:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.slist{display:grid;gap:4px;max-height:236px;overflow:auto;margin-bottom:10px}
+.slist .song{display:flex;justify-content:space-between;align-items:center;gap:12px;text-align:left;font-weight:400;background:var(--field)}
+.slist .song[aria-current=true]{border-color:var(--acc);font-weight:600}
+.slist .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.slist .when{flex:none;color:var(--mute);font-size:13px;font-weight:400}
+.srow{display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin-bottom:10px}
+.srow[hidden]{display:none}
+.srow p,.srow label{flex:1 1 100%;margin:0}
+.songs .info{padding-bottom:12px}
 #status{margin:0;font-size:14px;color:var(--mute);min-height:1.5em}
 #status.err{color:var(--warn)}
 .main{display:grid;gap:12px}
@@ -107,6 +117,22 @@ details.opts summary{cursor:pointer;font-weight:600;min-height:48px;display:flex
 
 <main class="work">
   <section class="side" aria-label="Eingabe">
+    <details class="opts songs" id="songBox">
+      <summary>Songs<span class="cur" id="songCur"></span></summary>
+      <div class="slist" id="songList" aria-label="Gespeicherte Songs"></div>
+      <div class="srow">
+        <button type="button" id="songNew">+ Neuer Song</button>
+        <button type="button" id="songRen">Umbenennen</button>
+        <button type="button" class="del" id="songDel">Löschen</button>
+      </div>
+      <div class="srow" id="songAsk" hidden></div>
+      <div class="srow">
+        <button type="button" id="songSave">Sichern als Datei</button>
+        <button type="button" id="songLoad">Laden aus Datei</button>
+        <input id="songFile" type="file" hidden accept=".json,application/json">
+      </div>
+      <p class="info" id="songInfo"></p>
+    </details>
     <div class="add">
       <button class="pri" id="addText">+ Text-Tab einfügen</button>
       <button id="addChords">+ Akkorde einfügen</button>
@@ -205,6 +231,15 @@ details.opts summary{cursor:pointer;font-weight:600;min-height:48px;display:flex
       <li><code>x2</code>, <code>x4</code> und <code>|: :|</code> als Wiederholung, <code>[Intro]</code>, <code>[Chorus]</code> als Abschnitt, Akkordnamen über dem Tab</li>
       <li>„Tuning: Eb Ab Db Gb Bb Eb“, „Drop D“, „Capo 2“ im kopierten Text</li>
       <li>Akkord-Sheets: Akkordzeilen über dem Liedtext, <code>| Am | F G |</code> oder <code>Am / / /</code> (ein Strich je Schlag). Daraus wird eine Begleitung: Griffe rechts mit kurzen Wegen, Bass links</li>
+    </ul>
+  </div>
+  <div>
+    <h2>Songs speichern</h2>
+    <ul>
+      <li>Alles wird automatisch in diesem Browser gespeichert, jeder Song für sich. Oben unter „Songs“ zwischen Songs wechseln, neue anlegen, umbenennen oder löschen. Der Songname ist der Titel über den Noten.</li>
+      <li>Guitar-Pro-Dateien und Tab-PDFs bis 600 KB werden mitgespeichert. Größere Dateien nach einem Songwechsel neu laden; die Einstellungen der Spur bleiben erhalten.</li>
+      <li>„Sichern als Datei“ legt alle Songs in einer .json-Datei ab, als Sicherung oder um sie auf ein anderes Gerät zu bringen. „Laden aus Datei“ liest sie wieder ein; vorhandene Songs werden nur durch neuere Fassungen ersetzt.</li>
+      <li>Jedes Gerät und jeder Browser hat eine eigene Songliste, auf dem iPad auch die App auf dem Home-Bildschirm. Safari kann die gespeicherten Daten einer Seite löschen, die man sieben Tage lang nicht geöffnet hat; bei der App auf dem Home-Bildschirm passiert das nicht. Wichtige Songs deshalb ab und zu als Datei sichern.</li>
     </ul>
   </div>
   <div>
@@ -1060,6 +1095,108 @@ function readGp(bytes, AT){
   return res;
 }
 
+/* ---------- Songliste und Sicherungsdatei ---------- */
+// Ein Song ist ein Zustand {s:Einstellungen, t:Spuren}, dieselbe Form wie der frühere Einzelstand tabklavier.v1.
+const BACKUP_APP='tabs-zu-klaviernoten';
+const TRACK_KINDS=['text','chords','gp','pdf'];
+const STATE_TYPES={kind:'string', name:'string', text:'string', pattern:'string', chordLen:'string', tuningSel:'string', custom:'string', role:'string',
+  file:'string', fileId:'string', capo:'number', octave:'number', offset:'number', part:'number', capoAuto:'boolean', roleTouched:'boolean', active:'boolean', example:'boolean'};
+const STATE_SKIP=['id','parsedFor','info','warn','missing'];   // Laufzeitwerte, nie aus Speicher oder Datei übernehmen
+const plainVal=v=>typeof v==='string' || typeof v==='boolean' || (typeof v==='number' && isFinite(v));
+/* Gespeicherten oder geladenen Zustand prüfen: nur einfache Werte, bekannte Felder mit passendem Typ. null, wenn unbrauchbar. */
+function normState(d){
+  if(!d || typeof d!=='object' || !d.s || typeof d.s!=='object') return null;
+  const s={};
+  for(const k of Object.keys(d.s)){ const v=d.s[k]; if(typeof v==='string' || (typeof v==='number' && isFinite(v))) s[k]=String(v); }
+  const t=[];
+  for(const x of Array.isArray(d.t) ? d.t : []){
+    if(!x || typeof x!=='object' || !TRACK_KINDS.includes(x.kind)) continue;
+    const y={};
+    for(const k of Object.keys(x)){
+      const v=x[k], want=STATE_TYPES[k];
+      if(want ? typeof v===want && plainVal(v) : /^[a-zA-Z]\w{0,30}$/.test(k) && !STATE_SKIP.includes(k) && plainVal(v)) y[k]=v;
+    }
+    t.push(y);
+  }
+  return {s, t};
+}
+function songName(state){
+  const t=state && state.s && typeof state.s.title==='string' ? state.s.title.trim() : '';
+  return t || 'Ohne Titel';
+}
+function cleanSongs(list){
+  const out=[], seen=new Set();
+  for(const x of Array.isArray(list) ? list : []){
+    if(!x || typeof x.id!=='string' || !/^[\w-]{1,40}$/.test(x.id) || seen.has(x.id)) continue;
+    const state=normState(x.state); if(!state) continue;
+    seen.add(x.id); out.push({id:x.id, changed:Math.max(0, +x.changed||0), state});
+  }
+  return out;
+}
+/* Songliste aus dem Speicher (tabklavier.songs) lesen */
+function readLib(raw){
+  let d=null; try{ d=JSON.parse(raw||'null'); }catch(e){ return null; }
+  if(!d || typeof d!=='object' || !Array.isArray(d.songs)) return null;
+  const songs=cleanSongs(d.songs);
+  return {v:1, cur: songs.some(x=>x.id===d.cur) ? d.cur : songs.length ? songs[0].id : null, songs};
+}
+/* Alten Einzelstand (tabklavier.v1) als ersten Song übernehmen */
+function migrateLegacy(raw, now, id){
+  let d=null; try{ d=JSON.parse(raw||'null'); }catch(e){ return null; }
+  const state=normState(d); if(!state) return null;
+  return {v:1, cur:id, songs:[{id, changed:now, state}]};
+}
+/* Sicherungsdatei: alle Songs, dazu die gespeicherten Guitar-Pro- und PDF-Dateien (Base64) */
+function makeBackup(songs, files, now){
+  return {app:BACKUP_APP, format:1, exported:new Date(now).toISOString(),
+    songs:songs.map(x=>({id:x.id, name:songName(x.state), changed:x.changed, state:x.state})), files:files||{}};
+}
+function readBackup(d){
+  if(!d || d.app!==BACKUP_APP || !Array.isArray(d.songs)) throw new Error('Das ist keine Sicherung von „Tabs zu Klaviernoten“.');
+  if(+d.format>1) throw new Error('Die Sicherung stammt aus einer neueren Fassung der Seite. Bitte die Seite neu laden und noch einmal versuchen.');
+  const files={};
+  if(d.files && typeof d.files==='object')
+    for(const k of Object.keys(d.files)) if(/^f[\w-]{1,40}$/.test(k) && typeof d.files[k]==='string' && /^[A-Za-z0-9+/]*={0,2}$/.test(d.files[k])) files[k]=d.files[k];
+  return {songs:cleanSongs(d.songs), files};
+}
+/* Geladene Songs einordnen: neue dazu, bei gleicher Kennung gewinnt die neuere Fassung */
+function mergeSongs(songs, incoming){
+  const out=songs.slice(); let added=0, updated=0, kept=0;
+  for(const x of incoming){
+    const i=out.findIndex(y=>y.id===x.id);
+    if(i<0){ out.push(x); added++; }
+    else if(x.changed>out[i].changed && JSON.stringify(x.state)!==JSON.stringify(out[i].state)){ out[i]=x; updated++; }
+    else kept++;
+  }
+  return {songs:out, added, updated, kept};
+}
+function fileRefs(songs){
+  const r=new Set(); songs.forEach(x=>x.state.t.forEach(t=>{ if(t.fileId) r.add(t.fileId); })); return r;
+}
+/* Kennung einer Datei aus ihrem Inhalt (FNV-1a), damit gleiche Dateien nur einmal gespeichert werden */
+function fileId(bytes){
+  let h=0x811c9dc5;
+  for(let i=0;i<bytes.length;i++){ h^=bytes[i]; h=Math.imul(h,0x01000193)>>>0; }
+  return 'f'+h.toString(36)+'-'+bytes.length.toString(36);
+}
+function b64enc(bytes){
+  let s=''; for(let i=0;i<bytes.length;i+=0x8000) s+=String.fromCharCode.apply(null, bytes.subarray(i,i+0x8000));
+  return btoa(s);
+}
+function b64dec(str){
+  const s=atob(str), out=new Uint8Array(s.length);
+  for(let i=0;i<s.length;i++) out[i]=s.charCodeAt(i);
+  return out;
+}
+/* „heute, 14:32“, „gestern, 9:05“ oder „03.11.2026“ */
+function whenText(ts, now){
+  if(!ts) return '';
+  const d=new Date(ts), n=new Date(now), p=v=>String(v).padStart(2,'0');
+  const day=x=>new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const diff=Math.round((day(n)-day(d))/864e5), hm=`${d.getHours()}:${p(d.getMinutes())}`;
+  return diff===0 ? `heute, ${hm}` : diff===1 ? `gestern, ${hm}` : `${p(d.getDate())}.${p(d.getMonth()+1)}.${d.getFullYear()}`;
+}
+
 /*/PURE*/
 
 /* ---------- Bibliotheken bei Bedarf laden ---------- */
@@ -1341,6 +1478,7 @@ function textTuning(t){
 }
 let needUI=false;
 function trackBars(t, o){
+  if(t.missing){ t.info=''; t.warn=t.missing; return []; }   // gespeicherte Datei noch nicht (wieder) gelesen
   if(t.kind==='chords'){
     if(t.parsedFor!==t.text){ t.parsed=parseTextTab(t.text); t.sheet=parseChordSheet(t.text); t.parsedFor=t.text; }
     const P=t.parsed, tu=textTuning(t), capo=t.capoAuto && P.capo!==null ? P.capo : t.capo, shift=capo+tuneShift(tu);
@@ -1723,59 +1861,229 @@ async function addFiles(files){
   for(const f of files){
     const ext=(f.name.split('.').pop()||'').toLowerCase();
     try{
+      if(ext==='json'){ const r=await importBackup(f); note+=' '+r.msg; continue; }
       if(ext==='txt' || ext==='tab' || ext==='crd'){
         const text=await f.text();
         tracks.push(newTrack('text',{name:baseName(f.name), text}));
       } else if(ext==='pdf'){
-        setStatus('Lade PDF-Leser …');
-        await loadLib(PDF_URL); await loadLib(PDFW_URL);
-        pdfjsLib=window['pdfjs-dist/build/pdf'];
-        const parsed=await analysePdf(new Uint8Array(await f.arrayBuffer()));
+        const bytes=new Uint8Array(await f.arrayBuffer());
+        const parsed=await parseFile('pdf', bytes);
         if(!parsed.staves.length){ setStatus(`${f.name}: keine Tab-Zeilen gefunden. Eingescannte PDFs (Bilder) lassen sich nicht lesen.`, true); continue; }
-        const name=baseName(f.name);
-        tracks.push(newTrack('pdf',{name, parsed, file:f.name, role:(/bass/i.test(name)||parsed.staves[0].nStrings<=5)?'lh':'auto'}));
+        const name=baseName(f.name), fid=keepFile(f.name, bytes, parsed);
+        if(refillTracks('pdf', f.name, fid, parsed)) continue;
+        tracks.push(newTrack('pdf',{name, parsed, file:f.name, fileId:fid, role:(/bass/i.test(name)||parsed.staves[0].nStrings<=5)?'lh':'auto'}));
       } else {
-        setStatus('Lade Guitar-Pro-Leser (ca. 1,2 MB) …');
-        await loadLib(AT_URL);
-        const res=readGp(new Uint8Array(await f.arrayBuffer()));
+        const bytes=new Uint8Array(await f.arrayBuffer());
+        const res=await parseFile('gp', bytes);
         if(!res.tracks.length){ setStatus(`${f.name}: keine Spur mit Noten gefunden.`, true); continue; }
+        const fid=keepFile(f.name, bytes, res);
+        if(refillTracks('gp', f.name, fid, res)) continue;
         let pick=res.tracks.findIndex(g=>/guit|gtr|git/i.test(g.name)); if(pick<0) pick=0;
-        res.tracks.forEach((g,k)=>tracks.push(newTrack('gp',{name:g.name, gp:g, file:f.name, active:k===pick,
+        res.tracks.forEach((g,k)=>tracks.push(newTrack('gp',{name:g.name, gp:g, file:f.name, fileId:fid, part:k, active:k===pick,
           role:(/bass/i.test(g.name) || (g.tuning.length && g.tuning.length<=5))?'lh':'auto'})));
         if(!$('title').value.trim() && res.title) $('title').value=res.title;
         if(res.tempo) $('bpm').value=Math.round(res.tempo);
-        if(res.tracks.length>1) note=` ${res.tracks.length} Spuren aus „${f.name}“ übernommen, aktiv ist „${res.tracks[pick].name}“. Weitere mit „verwenden“ zuschalten.`;
+        if(res.tracks.length>1) note+=` ${res.tracks.length} Spuren aus „${f.name}“ übernommen, aktiv ist „${res.tracks[pick].name}“. Weitere mit „verwenden“ zuschalten.`;
       }
     }catch(e){ console.error(e); setStatus(`${f.name}: konnte nicht gelesen werden (${e && e.message || e}).`, true); }
   }
   renderTracks(); render();
 }
 
-/* ---------- Speichern im Browser ---------- */
-const KEY='tabklavier.v1';
+/* ---------- Zustand eines Songs ---------- */
+// {s:{title, bpm, Optionen …}, t:[Spuren]}; Songliste, Sicherungsdatei und Teilen nutzen dieselben zwei Funktionen.
 const OPT_IDS=['time','rhythm','key','transpose','split','perLine','maxNotes','maxSpan','repeats','chords','sections','cpb'];
-let saveT=null;
-function save(){
-  clearTimeout(saveT);
-  saveT=setTimeout(()=>{
+function getState(){
+  const s={title:$('title').value, bpm:$('bpm').value}; OPT_IDS.forEach(id=>s[id]=$(id).value);
+  const t=tracks.map(x=>x.kind==='text'||x.kind==='chords'
+    ? {kind:x.kind, pattern:x.pattern, chordLen:x.chordLen, name:x.name, text:x.text, tuningSel:x.tuningSel, custom:x.custom, capo:x.capo, capoAuto:x.capoAuto,
+        octave:x.octave, offset:x.offset, role:x.role, roleTouched:x.roleTouched, active:x.active, example:!!x.example}
+    : {kind:x.kind, name:x.name, file:x.file||'', fileId:x.fileId||'', part:x.part||0, tuningSel:x.tuningSel, custom:x.custom, capo:x.capo,
+        octave:x.octave, offset:x.offset, role:x.role, roleTouched:x.roleTouched, active:x.active});
+  return {s, t};
+}
+// Fehlende Werte bekommen die Voreinstellung der Seite. Guitar-Pro- und PDF-Spuren bleiben leer, bis loadFiles() ihre Datei gelesen hat.
+function setState(d){
+  d=normState(d)||{s:{}, t:[]};
+  OPT_IDS.forEach(id=>{ const el=$(id), v=d.s[id], ok=v!==undefined && [...el.options].some(o=>o.value===v);
+    el.value=ok ? v : ([...el.options].find(o=>o.defaultSelected)||el.options[0]).value; });
+  $('title').value=d.s.title||'';
+  $('bpm').value=d.s.bpm||$('bpm').defaultValue;
+  tracks=d.t.map(x=>newTrack(x.kind, x.kind==='gp'||x.kind==='pdf' ? Object.assign({}, x, {missing: x.fileId ? FILE_READING(x) : FILE_GONE(x)}) : x));
+}
+
+/* ---------- Gespeicherte Dateien (Guitar Pro, PDF) ---------- */
+// Als Base64 im localStorage. Der hat meist 5 MB, Safari zählt aber doppelt: Dateien bekommen höchstens 1,6 Mio. Zeichen, der Rest bleibt für die Songs.
+const FILE_PRE='tabklavier.file.', FILE_MAX=600*1024, FILE_BUDGET=1600000;
+const FILE_READING=t=>`„${t.file}“ wird gelesen …`;
+const FILE_GONE=t=>`„${t.file}“ ist nicht im Browser gespeichert (zu groß oder Speicher voll). Bitte die Datei neu laden, die Einstellungen der Spur bleiben.`;
+const fileCache={};   // Kennung → gelesene Datei, damit ein Songwechsel nicht neu rechnet
+function putFile(id, b64){
+  const key=FILE_PRE+id;
+  try{
+    if(localStorage.getItem(key)!==null) return true;
+    let used=0;
+    for(let i=0;i<localStorage.length;i++){ const k=localStorage.key(i); if(k && k.startsWith(FILE_PRE)) used+=(localStorage.getItem(k)||'').length; }
+    if(used+b64.length>FILE_BUDGET) return false;
+    localStorage.setItem(key, b64); return true;
+  }catch(e){ return false; }
+}
+function keepFile(name, bytes, parsed){
+  const id=fileId(bytes);
+  fileCache[id]=parsed;
+  if(bytes.length<=FILE_MAX && putFile(id, b64enc(bytes))) return id;
+  note+=` Die Datei „${name}“ ist zu groß, um sie im Browser mitzuspeichern: Nach einem Songwechsel oder Neustart bitte neu laden.`;
+  return '';
+}
+function gcFiles(){
+  try{
+    const refs=fileRefs(lib.songs), drop=[];
+    for(let i=0;i<localStorage.length;i++){ const k=localStorage.key(i); if(k && k.startsWith(FILE_PRE) && !refs.has(k.slice(FILE_PRE.length))) drop.push(k); }
+    drop.forEach(k=>localStorage.removeItem(k));
+  }catch(e){}
+}
+async function parseFile(kind, bytes){
+  if(kind==='pdf'){
+    setStatus('Lade PDF-Leser …');
+    await loadLib(PDF_URL); await loadLib(PDFW_URL);
+    pdfjsLib=window['pdfjs-dist/build/pdf'];
+    return analysePdf(bytes.slice());
+  }
+  setStatus('Lade Guitar-Pro-Leser (ca. 1,2 MB) …');
+  await loadLib(AT_URL);
+  return readGp(bytes);
+}
+function fillTrack(t, res){
+  if(t.kind==='pdf') t.parsed=res; else t.gp=res.tracks[t.part||0];
+  t.missing=(t.kind==='pdf' ? res.staves.length : t.gp) ? '' : FILE_GONE(t);
+}
+async function loadFiles(msg){
+  const todo=tracks.filter(t=>t.missing && t.fileId);
+  for(const id of [...new Set(todo.map(t=>t.fileId))]){
+    const list=todo.filter(t=>t.fileId===id);
     try{
-      const s={title:$('title').value, bpm:$('bpm').value}; OPT_IDS.forEach(id=>s[id]=$(id).value);
-      const t=tracks.filter(x=>x.kind==='text'||x.kind==='chords').map(x=>({kind:x.kind, pattern:x.pattern, chordLen:x.chordLen, name:x.name, text:x.text, tuningSel:x.tuningSel, custom:x.custom, capo:x.capo, capoAuto:x.capoAuto,
-        octave:x.octave, offset:x.offset, role:x.role, roleTouched:x.roleTouched, active:x.active, example:!!x.example}));
-      localStorage.setItem(KEY, JSON.stringify({s, t}));
-    }catch(e){}
-  }, 400);
+      if(!fileCache[id]){
+        let b64=null; try{ b64=localStorage.getItem(FILE_PRE+id); }catch(e){}
+        if(!b64) throw new Error('nicht gespeichert');
+        fileCache[id]=await parseFile(list[0].kind, b64dec(b64));
+      }
+      list.forEach(t=>fillTrack(t, fileCache[id]));
+    }catch(e){ list.forEach(t=>{ t.missing=FILE_GONE(t); }); }
+  }
+  if(todo.some(t=>tracks.includes(t))){ renderTracks(); render(); if(msg) setStatus(msg); }
+}
+// Lädt man eine Datei neu, deren Spuren im Song noch fehlen, werden diese gefüllt statt neue anzulegen
+function refillTracks(kind, name, fid, res){
+  const ph=tracks.filter(t=>t.missing && t.kind===kind && t.file===name && (kind==='pdf' || res.tracks[t.part||0]));
+  ph.forEach(t=>{ fillTrack(t, res); t.fileId=fid; });
+  if(ph.length) note=` „${name}“ wieder eingesetzt.`+note;
+  return ph.length;
+}
+
+/* ---------- Songliste im Browser ---------- */
+const SONGS_KEY='tabklavier.songs', OLD_KEY='tabklavier.v1';
+const NEW_SONG_RESET=['time','rhythm','key','transpose','cpb'];   // gehören zum Song; alles andere übernimmt ein neuer Song
+let lib=null, saveT=null, canStore=true;
+function newSongId(){ return 's'+Date.now().toString(36)+Math.random().toString(36).slice(2,7); }
+function readStore(){ try{ return readLib(localStorage.getItem(SONGS_KEY)); }catch(e){ return null; } }
+function writeStore(){ try{ localStorage.setItem(SONGS_KEY, JSON.stringify(lib)); return true; }catch(e){ return false; } }
+function save(){ clearTimeout(saveT); saveT=setTimeout(saveNow, 400); }
+function saveNow(){
+  clearTimeout(saveT);
+  if(!lib) return;
+  const fresh=readStore(); if(fresh) lib.songs=fresh.songs;   // Änderungen aus anderen Fenstern nicht überschreiben
+  const st=normState(getState()), i=lib.songs.findIndex(x=>x.id===lib.cur);
+  if(i>=0 && JSON.stringify(lib.songs[i].state)===JSON.stringify(st)) return;
+  const entry={id:lib.cur, changed:Date.now(), state:st};
+  if(i<0) lib.songs.push(entry); else lib.songs[i]=entry;
+  if(writeStore()) gcFiles();
+  else if(canStore){ gcFiles(); if(!writeStore()) setStatus('Der Speicher des Browsers ist voll. Bitte alte Songs löschen oder mit „Sichern als Datei“ wegsichern.', true); }
+  renderSongs();
 }
 function restore(){
+  try{ localStorage.setItem('tabklavier.test','1'); localStorage.removeItem('tabklavier.test'); }catch(e){ canStore=false; }
+  lib=readStore();
+  if(!lib){
+    let old=null; try{ old=localStorage.getItem(OLD_KEY); }catch(e){}
+    lib=migrateLegacy(old, Date.now(), newSongId());
+    if(lib && writeStore()) try{ localStorage.removeItem(OLD_KEY); }catch(e){}
+  }
+  if(lib && lib.songs.length){ const cur=lib.songs.find(x=>x.id===lib.cur)||lib.songs[0]; lib.cur=cur.id; setState(cur.state); return true; }
+  lib={v:1, cur:newSongId(), songs:[]};
+  return false;
+}
+function showSong(st, msg){
+  stopPlay(); $('xmlbox').style.display='none';
+  setState(st); renderTracks(); render(); if(msg) setStatus(msg);
+  loadFiles(msg); renderSongs();
+}
+function openSong(id){
+  if(id===lib.cur) return;
+  saveNow();
+  const x=lib.songs.find(s=>s.id===id); if(!x) return;
+  lib.cur=id; writeStore(); closeAsk();
+  showSong(x.state);
+}
+function blankSong(){
+  const s=Object.assign({}, getState().s, {title:'', bpm:''}); NEW_SONG_RESET.forEach(k=>delete s[k]);
+  lib.cur=newSongId(); closeAsk();
+  showSong({s, t:[]});
+  lib.songs.push({id:lib.cur, changed:Date.now(), state:normState(getState())}); writeStore(); renderSongs();
+}
+function newSong(){
+  saveNow(); blankSong();
+  setStatus('Neuer Song. Titel eintragen und einen Tab einfügen oder eine Datei laden.');
+  $('title').focus();
+}
+function deleteSong(){
+  clearTimeout(saveT); closeAsk();
+  const fresh=readStore(); if(fresh) lib.songs=fresh.songs;
+  const gone=lib.songs.find(x=>x.id===lib.cur), name=gone ? songName(gone.state) : songName(getState());
+  lib.songs=lib.songs.filter(x=>x.id!==lib.cur);
+  const next=lib.songs.slice().sort((a,b)=>b.changed-a.changed)[0];
+  if(next){ lib.cur=next.id; writeStore(); gcFiles(); showSong(next.state, `„${name}“ gelöscht. Geöffnet ist jetzt „${songName(next.state)}“.`); }
+  else { writeStore(); gcFiles(); blankSong(); setStatus(`„${name}“ gelöscht. Das war der letzte Song, hier ist ein neuer, leerer.`); }
+}
+function renderSongs(){
+  if(!lib) return;
+  const now=Date.now(), list=lib.songs.slice().sort((a,b)=>b.changed-a.changed);
+  $('songList').innerHTML=list.map(x=>`<button type="button" class="song" data-id="${escH(x.id)}" aria-current="${x.id===lib.cur}"><span class="nm">${escH(songName(x.state))}</span><span class="when">${escH(whenText(x.changed, now))}</span></button>`).join('');
+  const n=lib.songs.length;
+  $('songCur').textContent=` · ${songName(getState())}${n>1?` · ${n} Songs`:''}`;
+  $('songInfo').textContent=canStore ? 'Alles wird automatisch in diesem Browser gespeichert.' : 'Dieser Browser erlaubt hier kein Speichern: Die Songs gehen beim Schließen verloren. Vorher „Sichern als Datei“.';
+}
+function closeAsk(){ const a=$('songAsk'); a.hidden=true; a.innerHTML=''; }
+function ask(html, okText, onOk){
+  const a=$('songAsk');
+  a.innerHTML=html+`<button type="button" class="pri" data-k="ok">${okText}</button><button type="button" data-k="no">Abbrechen</button>`;
+  a.hidden=false;
+  a.querySelector('[data-k=ok]').addEventListener('click', onOk);
+  a.querySelector('[data-k=no]').addEventListener('click', closeAsk);
+  return a;
+}
+function backupFiles(){
+  const files={};
+  fileRefs(lib.songs).forEach(id=>{ try{ const b=localStorage.getItem(FILE_PRE+id); if(b) files[id]=b; }catch(e){} });
+  return files;
+}
+// Liefert die Meldung; der Aufrufer zeigt sie an (nach dem Ziehen einer Datei hängt render() sie an seine Meldung)
+async function importBackup(f){
   try{
-    const d=JSON.parse(localStorage.getItem(KEY)||'null');
-    if(!d || !d.s) return false;
-    OPT_IDS.forEach(id=>{ const el=$(id), v=d.s[id]; if(v!==undefined && [...el.options].some(o=>o.value===String(v))) el.value=String(v); });
-    if(typeof d.s.title==='string') $('title').value=d.s.title;
-    if(d.s.bpm) $('bpm').value=d.s.bpm;
-    tracks=(d.t||[]).map(x=>newTrack(x.kind==='chords'?'chords':'text', x));
-    return true;
-  }catch(e){ return false; }
+    let d; try{ d=JSON.parse(await f.text()); }catch(e){ throw new Error('Die Datei ist kein gültiges JSON.'); }
+    const b=readBackup(d);
+    saveNow();
+    const fresh=readStore(); if(fresh) lib.songs=fresh.songs;
+    const before=JSON.stringify((lib.songs.find(x=>x.id===lib.cur)||{}).state);
+    let lost=0;
+    Object.keys(b.files).forEach(id=>{ try{ if(fileId(b64dec(b.files[id]))!==id || !putFile(id, b.files[id])) lost++; }catch(e){ lost++; } });
+    const m=mergeSongs(lib.songs, b.songs); lib.songs=m.songs;
+    if(!writeStore() && canStore) throw new Error('Der Speicher des Browsers ist voll.');
+    gcFiles();
+    const cur=lib.songs.find(x=>x.id===lib.cur);
+    if(cur && JSON.stringify(cur.state)!==before) showSong(cur.state); else renderSongs();
+    $('songBox').open=true;
+    return {msg:`${f.name} geladen: ${m.added} neu, ${m.updated} aktualisiert, ${m.kept} schon vorhanden.`+(lost?` ${lost} ${lost===1?'Datei passte':'Dateien passten'} nicht in den Speicher und ${lost===1?'muss':'müssen'} neu geladen werden.`:'')};
+  }catch(e){ return {msg:`${f.name}: ${e && e.message || e}`, err:true}; }
 }
 
 /* ---------- Bedienung ---------- */
@@ -1803,6 +2111,33 @@ OPT_IDS.forEach(id=>$(id).addEventListener('change',render));
 $('title').addEventListener('input',()=>{ save(); clearTimeout(timer); timer=setTimeout(()=>{ if(lastScore) drawScore(false); },300); });
 $('bpm').addEventListener('change',()=>{ save(); if(play){ stopPlay(); startPlay(); } });
 $('btnPlay').addEventListener('click',startPlay);
+$('songList').addEventListener('click',e=>{ const b=e.target.closest('.song'); if(b) openSong(b.dataset.id); });
+$('songNew').addEventListener('click',newSong);
+$('songRen').addEventListener('click',()=>{
+  const a=ask('<label>Neuer Name (steht auch als Titel über den Noten)<input type="text" id="songName" autocomplete="off"></label>', 'Umbenennen', ok);
+  const inp=$('songName'); inp.value=$('title').value; inp.focus(); inp.select();
+  inp.addEventListener('keydown',e=>{ if(e.key==='Enter') ok(); if(e.key==='Escape') closeAsk(); });
+  function ok(){ $('title').value=inp.value.trim(); closeAsk(); saveNow(); renderSongs(); if(lastScore) drawScore(false); }
+});
+$('songDel').addEventListener('click',()=>{
+  ask(`<p>„${escH(songName(getState()))}“ löschen? Das lässt sich nicht rückgängig machen.</p>`, 'Löschen', deleteSong);
+});
+$('songSave').addEventListener('click',()=>{
+  saveNow();
+  if(framed){ setStatus('Downloads sind in dieser eingebetteten Ansicht gesperrt. „Sichern als Datei“ klappt in der öffentlichen Version, der Link steht über den Noten.', true); return; }
+  const now=new Date(), p=v=>String(v).padStart(2,'0');
+  const name=`klaviernoten-songs-${now.getFullYear()}-${p(now.getMonth()+1)}-${p(now.getDate())}.json`;
+  try{
+    const url=URL.createObjectURL(new Blob([JSON.stringify(makeBackup(lib.songs, backupFiles(), now.getTime()))],{type:'application/json'}));
+    const a=document.createElement('a'); a.href=url; a.download=name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),3000);
+    const n=lib.songs.length;
+    setStatus(`${n} ${n===1?'Song':'Songs'} in ${name} gesichert. Mit „Laden aus Datei“ lassen sie sich später oder auf einem anderen Gerät wieder einlesen.`);
+  }catch(e){ setStatus('Sichern als Datei hat nicht geklappt: '+(e && e.message || e), true); }
+});
+$('songLoad').addEventListener('click',()=>$('songFile').click());
+$('songFile').addEventListener('change',async e=>{ const f=e.target.files[0]; e.target.value=''; if(f){ const r=await importBackup(f); setStatus(r.msg, r.err); } });
+window.addEventListener('storage',e=>{ if(e.key===SONGS_KEY && lib){ const f=readStore(); if(f){ lib.songs=f.songs; renderSongs(); } } });
 $('btnPrint').addEventListener('click',()=>{
   if(!lastScore) return;
   drawScore(true);
@@ -1846,7 +2181,7 @@ else {
     navigator.serviceWorker.register('sw.js').catch(()=>{});
   }
   if(!restore()) tracks=[newTrack('text',{name:'Beispiel: Gitarre 2', text:EXAMPLE, example:true})];
-  renderTracks(); render();
+  renderTracks(); render(); saveNow(); loadFiles(); renderSongs();
 }
 }
 </script>

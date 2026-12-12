@@ -8,7 +8,8 @@ const exStart = html.indexOf('const EXAMPLE = `');
 const example = html.slice(exStart, html.indexOf('`;', exStart) + 2);
 
 const NAMES = ['parseTextTab', 'textBars', 'mergeTracks', 'playOrder', 'expandBars', 'buildMusicXML', 'detectKey',
-  'noteName', 'tuningFromLetters', 'tuningFromString', 'quantize', 'splitDur', 'restParts', 'transposeChord', 'transposeChords', 'tupletMarks', 'readGp', 'chordTones', 'voiceChord', 'parseChordSheet', 'chordBars', 'accompBar', 'tuneShift', 'EXAMPLE'];
+  'noteName', 'tuningFromLetters', 'tuningFromString', 'quantize', 'splitDur', 'restParts', 'transposeChord', 'transposeChords', 'tupletMarks', 'readGp', 'chordTones', 'voiceChord', 'parseChordSheet', 'chordBars', 'accompBar', 'tuneShift', 'EXAMPLE',
+  'normState', 'songName', 'readLib', 'migrateLegacy', 'makeBackup', 'readBackup', 'mergeSongs', 'fileRefs', 'fileId', 'b64enc', 'b64dec', 'whenText'];
 
 module.exports = new Function(code + '\n' + example + '\nreturn {' +
   NAMES.map(n => `${n}: typeof ${n} !== 'undefined' ? ${n} : undefined`).join(', ') + '};')();
