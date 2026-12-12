@@ -11,6 +11,8 @@
 <meta property="og:description" content="Gitarren-Tabs in Klaviernoten für zwei Hände umwandeln, mit Vorspielen, Drucken und MusicXML für MuseScore.">
 <meta name="theme-color" content="#151518">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-title" content="Klaviernoten">
 <style>
 @font-face{font-family:Archivo;font-style:normal;font-weight:400;font-display:swap;src:url(fonts/archivo-latin-400-normal.woff2) format("woff2")}
 @font-face{font-family:Archivo;font-style:normal;font-weight:600;font-display:swap;src:url(fonts/archivo-latin-600-normal.woff2) format("woff2")}
@@ -119,7 +121,7 @@ details.opts summary{cursor:pointer;font-weight:600;min-height:48px;display:flex
           <select id="time"><option value="auto">Automatisch (4/4, Guitar Pro: aus Datei)</option><option>4/4</option><option>3/4</option><option>2/4</option><option>6/8</option><option>12/8</option><option>5/4</option><option>7/8</option></select>
         </label>
         <label>Rhythmus bei Text-Tabs
-          <select id="rhythm"><option value="auto">Aus Abständen, automatisch</option><option value="8">Achtel-Raster</option><option value="16">Sechzehntel-Raster</option><option value="even">Gleichmäßig verteilen</option></select>
+          <select id="rhythm"><option value="auto">Aus Abständen, automatisch</option><option value="8">Achtel-Raster</option><option value="16">Sechzehntel-Raster</option><option value="3">Triolen / Shuffle</option><option value="even">Gleichmäßig verteilen</option></select>
         </label>
         <label>Tonart
           <select id="key">
@@ -210,6 +212,8 @@ details.opts summary{cursor:pointer;font-weight:600;min-height:48px;display:flex
       <li>Klingende Tonhöhe: Gitarrennoten stehen eine Oktave tiefer, als Gitarristen sie lesen. Mit „Oktave“ pro Spur lässt sich das ändern.</li>
       <li>Priorität 1 bestimmt in jeder Hand den Rhythmus; weitere Spuren ergänzen nur gleichzeitige Töne oder füllen Pausen.</li>
       <li>Eingescannte PDFs (Fotos) und reine Akkord-Sheets ohne Tab können nicht umgerechnet werden.</li>
+      <li>Shuffle oder Triolen im Text-Tab: Rhythmus auf „Triolen / Shuffle“ stellen. Guitar-Pro-Dateien bringen Triolen selbst mit.</li>
+      <li>Auf iPad oder Handy über „Teilen“ → „Zum Home-Bildschirm“ als App ablegen. Nach dem ersten Öffnen klappt sie auch ohne Internet, etwa im Proberaum.</li>
     </ul>
   </div>
 </section>
@@ -353,6 +357,24 @@ function chordLine(line){
   }
   return out.length ? out : null;
 }
+/* Akkordname um semis Halbtöne verschieben, Schreibweise nach der (schon transponierten) Tonart.
+   Wer H schreibt, bekommt H und B (deutsch), sonst B und Bb. */
+function transposeChord(text, semis, fifths){
+  if(!semis) return text;
+  const m=/^([A-H])(#|b)?(.*?)(?:\/([A-H])(#|b)?)?$/.exec(text);
+  if(!m) return text;
+  const german = m[1]==='H' || m[4]==='H';
+  const name=(L,acc)=>{
+    const pc=((PC[L]+(acc==='#'?1:acc==='b'?-1:0)+semis)%12+12)%12;
+    const [S,a]=scaleSpelling(fifths)[pc] || (fifths>=0 ? SHARP[pc] : FLAT[pc]);
+    if(german && S==='B') return a===0 ? 'H' : a===-1 ? 'B' : 'H#';
+    return S+(a===1?'#':a===-1?'b':'');
+  };
+  return name(m[1],m[2])+m[3]+(m[4] ? '/'+name(m[4],m[5]) : '');
+}
+function transposeChords(bars, semis, fifths){
+  if(semis) bars.forEach(b=>{ b.chords=(b.chords||[]).map(c=>Object.assign({}, c, {text:transposeChord(c.text, semis, fifths)})); });
+}
 function rowNotes(row, str){
   const out=[]; let c=0;
   while(c<row.length){
@@ -367,6 +389,13 @@ function rowNotes(row, str){
         const len = (k+1<run.length && run[k]!=='0' && +run.slice(k,k+2)<=24) ? 2 : 1;
         out.push({str, fret:+run.slice(k,k+len), c0:c+k, c1:c+k+len-1, harm, paren});
         k+=len;
+      }
+      // Bending: 7b9 oder 7b(9) klingt als Zielton 9, angeschlagen an der Stelle der 7
+      if(row[j]==='b' && !harm){
+        let t=j+1; const par=row[t]==='('; if(par) t++;
+        let u=t; while(u<row.length && row[u]>='0' && row[u]<='9') u++;
+        const last=out[out.length-1], to=+row.slice(t,u);
+        if(u>t && to>last.fret && to-last.fret<=4){ last.fret=to; last.c1=u-1; j=u+(par && row[u]===')' ? 1 : 0); }
       }
       c=j; continue;
     }
@@ -472,19 +501,21 @@ function parseTextTab(raw){
 }
 function modeOf(a, def){ const c={}; let best=def, bc=0; for(const v of a){ c[v]=(c[v]||0)+1; if(c[v]>bc||(c[v]===bc&&v<best)){ bc=c[v]; best=v; } } return best; }
 function median(a){ if(!a.length) return 0; const s=a.slice().sort((x,y)=>x-y); return s[Math.floor(s.length/2)]; }
-function quantize(evs, rel, B, mode){
+/* Takte mit Dreiergruppen (6/8, 12/8 …) brauchen keine Triolen */
+const tripOK=o=>!(o.ts && o.ts.den===8 && o.ts.num%3===0);
+function quantize(evs, rel, B, mode, trip){
   const k=evs.length; if(!k) return;
   if(mode==='even') rel=evs.map((e,i)=>i*B/k);
-  const tries = mode==='8' ? [0.5] : mode==='16' ? [0.25] : [1,0.5,0.25];
+  const tries = mode==='8' ? [0.5] : mode==='16' ? [0.25] : mode==='3' ? [1/3] : trip ? [1,0.5,0.25,1/3] : [1,0.5,0.25];
   let q=null;
   for(const g of tries){
     const c=rel.map(r=>Math.round(r/g+1e-9)*g);
     const err=Math.max(...rel.map((r,i)=>Math.abs(r-c[i])));
     const ordered=c.every((v,i)=>i===0||v>c[i-1]+EPS) && c[k-1]<B-EPS;
-    if(ordered && (mode==='8'||mode==='16'||err<=g*0.3+EPS)){ q=c; break; }
+    if(ordered && (mode==='8'||mode==='16'||mode==='3'||err<=g*0.3+EPS)){ q=c; break; }
   }
   if(!q){
-    let g = mode==='16' ? 0.25 : mode==='8' || k*0.5<=B+EPS ? 0.5 : 0.25;
+    let g = mode==='3' ? 1/3 : mode==='16' ? 0.25 : mode==='8' || k*0.5<=B+EPS ? 0.5 : 0.25;
     while(k*g>B+EPS && g>0.125) g/=2;
     if(k*g>B+EPS) evs.length=Math.floor(B/g+EPS);
     const n=evs.length; q=[];
@@ -495,9 +526,9 @@ function quantize(evs, rel, B, mode){
 /* Ziffern stehen meist in festen Abständen (z. B. alle 2 Zeichen = Achtel). Passt die Taktbreite ungefähr
    zu 4, 8 oder 16 solcher Schritte, wird direkt auf dieses Raster gelegt, auch wenn der Takt etwas zu kurz
    oder zu lang getippt ist. */
-function snapUnit(offs, W, u, B, mode){
+function snapUnit(offs, W, u, B, mode, trip){
   if(!u || mode==='even') return null;
-  const grids = mode==='8' ? [0.5] : mode==='16' ? [0.25] : [0.5,0.25,1];
+  const grids = mode==='8' ? [0.5] : mode==='16' ? [0.25] : mode==='3' ? [1/3] : trip ? [0.5,0.25,1,1/3] : [0.5,0.25,1];
   const raw=W/u; let best=null;
   for(const g of grids){ const slots=B/g, d=Math.abs(raw-slots); if(d<=Math.max(1,slots*0.13)+EPS && (!best || d<best.d-EPS)) best={g,d}; }
   if(!best) return null;
@@ -567,11 +598,11 @@ function textBars(P, tk, o){
       const offs=evs.map(e=>Math.max(0, e.c0-sg.s-p-shift));
       let q=null;
       if(evs.length){
-        q=snapUnit(offs, We, unit, B, o.rhythm);
-        if(!q && evs.length>=3){ const lg=[]; evs.forEach((e,i)=>{ if(i) lg.push(e.c0-evs[i-1].c0); }); const lu=modeOf(lg,0); if(lu!==unit) q=snapUnit(offs, We, lu, B, o.rhythm); }
+        q=snapUnit(offs, We, unit, B, o.rhythm, tripOK(o));
+        if(!q && evs.length>=3){ const lg=[]; evs.forEach((e,i)=>{ if(i) lg.push(e.c0-evs[i-1].c0); }); const lu=modeOf(lg,0); if(lu!==unit) q=snapUnit(offs, We, lu, B, o.rhythm, tripOK(o)); }
       }
       if(q) evs.forEach((e,i)=>{ e.on=q[i]; e.dur=(i<evs.length-1?q[i+1]:B)-q[i]; });
-      else quantize(evs, offs.map(v=>v/We*B), B, o.rhythm);
+      else quantize(evs, offs.map(v=>v/We*B), B, o.rhythm, tripOK(o));
       notes+=evs.reduce((a,e)=>a+e.midi.length,0);
       const chords=[];
       (sys.chords||[]).forEach(c=>{
@@ -637,7 +668,12 @@ function insertSegment(segs, on, end, ms, tied, maxN, maxSpan){
 function restParts(a, b, B){
   const out=[]; let guard=0;
   while(b-a>0.06 && guard++<64){
-    const rem=b-a; let v=null;
+    const rem=b-a, A=Math.round(a*24), Z=Math.round(b*24), nb=(Math.floor(A/24)+1)*24; let v=null;
+    if(A%3!==0 || (Z%3!==0 && Z<=nb)){
+      // Triolen-Bereich bis zur nächsten Zählzeit: Achtel- bzw. Sechzehnteltriolen-Pausen
+      const lim=Math.min(Z,nb)-A, u=[8,4].find(x=>x<=lim && A%x===0) || [8,4].find(x=>x<=lim);
+      if(u){ out.push({midi:[], tied:[], on:a, dur:u/24}); a=(A+u)/24; continue; }
+    }
     if(Math.abs(a-Math.round(a))<EPS){
       v=[4,3,2,1].find(x=>x<=rem+EPS && (x===4 ? a<EPS : x===3 ? a<EPS && Math.abs(B-3)<EPS : x===2 ? Math.round(a)%2===0 : true));
     } else {
@@ -702,19 +738,40 @@ function mergeTracks(list, o){
 }
 
 /* ---------- Notenwerte ---------- */
+/* Gerechnet wird in 24steln einer Viertel: Achtel = 12, Achteltriole = 8, Sechzehnteltriole = 4, Zweiunddreißigstel = 3.
+   Einträge: [Länge in Vierteln, Notenwert, Punkte, Triole] */
 const DUR=[[4,'w',0],[3,'h',1],[2,'h',0],[1.5,'q',1],[1,'q',0],[0.75,'8',1],[0.5,'8',0],[0.375,'16',1],[0.25,'16',0],[0.125,'32',0]];
-function splitDur(d){
-  const out=[]; let r=Math.round(d*1000)/1000;
-  while(r>0.06){ const p=DUR.find(x=>x[0]<=r+1e-6); if(!p) break; out.push(p); r=Math.round((r-p[0])*1000)/1000; }
-  if(!out.length) out.push([0.125,'32',0]);
+const TRIP={16:[2/3,'q',0,1], 8:[1/3,'8',0,1], 4:[1/6,'16',0,1]};
+function splitDur(d, on){
+  let r=Math.round(d*24);
+  const at=Math.round((on||0)*24);
+  // Was nicht durch 3 teilbar ist, braucht einen Triolenwert
+  const tu = r%3===1 ? (r>=16 ? 16 : 4) : r%3===2 ? (r>=8 ? 8 : 4) : 0;
+  r-=tu;
+  const bin=[];
+  while(r>=3){ const p=DUR.find(x=>Math.round(x[0]*24)<=r); bin.push(p); r-=Math.round(p[0]*24); }
+  const out = !tu ? bin : at%3!==0 ? [TRIP[tu], ...bin] : [...bin, TRIP[tu]];
+  if(!out.length) out.push(DUR[DUR.length-1]);
   return out;
+}
+/* Triolen zu Klammern gruppieren. items: [{trip, u}] (u in 24steln). Rückgabe je Eintrag: 1 = Beginn, 2 = Ende, 3 = beides */
+function tupletMarks(items){
+  const marks=items.map(()=>0); let cur=[], sum=0;
+  const close=()=>{ if(cur.length){ marks[cur[0]]|=1; marks[cur[cur.length-1]]|=2; } cur=[]; sum=0; };
+  items.forEach((it,i)=>{
+    if(!it.trip){ close(); return; }
+    cur.push(i); sum+=it.u;
+    if(sum===24 || sum===48 || (sum===12 && cur.every(j=>items[j].u===4))) close();
+  });
+  close();
+  return marks;
 }
 
 /* ---------- MusicXML ---------- */
 const XTYPE={w:'whole',h:'half',q:'quarter','8':'eighth','16':'16th','32':'32nd'};
 const xmlEsc=s=>String(s).replace(/[<&>"]/g,c=>({'<':'&lt;','&':'&amp;','>':'&gt;','"':'&quot;'}[c]));
 function buildMusicXML(S, title){
-  const {bars, fifths, o}=S; const DIV=8;
+  const {bars, fifths, o}=S; const DIV=24;
   let x='<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE score-partwise PUBLIC "-//Recordare//DTD MusicXML 3.1 Partwise//EN" "http://www.musicxml.org/dtds/partwise.dtd">\n<score-partwise version="3.1">\n';
   if(title) x+=`<work><work-title>${xmlEsc(title)}</work-title></work>\n`;
   x+='<part-list><score-part id="P1"><part-name>Klavier</part-name></score-part></part-list>\n<part id="P1">\n';
@@ -730,15 +787,18 @@ function buildMusicXML(S, title){
     if(o.chords) bar.chords.forEach(c=>{ x+=`<direction placement="above"><direction-type><words>${xmlEsc(c.text)}</words></direction-type>${c.on>0?`<offset>${Math.round(c.on*DIV)}</offset>`:''}<staff>1</staff></direction>\n`; });
     [1,2].forEach(staff=>{
       if(staff===2) x+=`<backup><duration>${Math.round(B*DIV)}</duration></backup>\n`;
-      bar.hands[staff===1?'rh':'lh'].forEach(ev=>{
-        const parts=splitDur(ev.dur);
-        parts.forEach(([v,code,dots],pi)=>{
-          const d=Math.round(v*DIV), dot=dots?'<dot/>':'';
-          if(!ev.midi.length){ x+=`<note><rest/><duration>${d}</duration><voice>${staff}</voice><type>${XTYPE[code]}</type>${dot}<staff>${staff}</staff></note>\n`; return; }
-          ev.midi.forEach((m,mi)=>{
-            const sp=spell(m,fifths), tS=pi<parts.length-1, tE=pi>0 || ev.tied.includes(m);
-            x+=`<note>${mi?'<chord/>':''}<pitch><step>${sp.step}</step>${sp.alter?`<alter>${sp.alter}</alter>`:''}<octave>${sp.oct}</octave></pitch><duration>${d}</duration>${tE?'<tie type="stop"/>':''}${tS?'<tie type="start"/>':''}<voice>${staff}</voice><type>${XTYPE[code]}</type>${dot}<staff>${staff}</staff>${tS||tE?`<notations>${tE?'<tied type="stop"/>':''}${tS?'<tied type="start"/>':''}</notations>`:''}</note>\n`;
-          });
+      const items=[];
+      bar.hands[staff===1?'rh':'lh'].forEach(ev=>{ const parts=splitDur(ev.dur, ev.on); parts.forEach((p,pi)=>items.push({ev, p, pi, n:parts.length})); });
+      const marks=tupletMarks(items.map(it=>({trip:!!it.p[3], u:Math.round(it.p[0]*24)})));
+      items.forEach(({ev, p:[v,code,dots,trip], pi, n},ii)=>{
+        const d=Math.round(v*DIV), dot=dots?'<dot/>':'', mk=marks[ii];
+        const tm=trip?'<time-modification><actual-notes>3</actual-notes><normal-notes>2</normal-notes></time-modification>':'';
+        const tup=(mk&1?'<tuplet type="start"/>':'')+(mk&2?'<tuplet type="stop"/>':'');
+        if(!ev.midi.length){ x+=`<note><rest/><duration>${d}</duration><voice>${staff}</voice><type>${XTYPE[code]}</type>${dot}${tm}<staff>${staff}</staff>${tup?`<notations>${tup}</notations>`:''}</note>\n`; return; }
+        ev.midi.forEach((m,mi)=>{
+          const sp=spell(m,fifths), tS=pi<n-1, tE=pi>0 || ev.tied.includes(m), tp=mi?'':tup;
+          const nt=(tE?'<tied type="stop"/>':'')+(tS?'<tied type="start"/>':'')+tp;
+          x+=`<note>${mi?'<chord/>':''}<pitch><step>${sp.step}</step>${sp.alter?`<alter>${sp.alter}</alter>`:''}<octave>${sp.oct}</octave></pitch><duration>${d}</duration>${tE?'<tie type="stop"/>':''}${tS?'<tie type="start"/>':''}<voice>${staff}</voice><type>${XTYPE[code]}</type>${dot}${tm}<staff>${staff}</staff>${nt?`<notations>${nt}</notations>`:''}</note>\n`;
         });
       });
     });
@@ -748,27 +808,11 @@ function buildMusicXML(S, title){
   });
   return x+'</part>\n</score-partwise>\n';
 }
-/*/PURE*/
-
-/* ---------- Bibliotheken bei Bedarf laden ---------- */
-// Zuerst die Kopie neben der Seite, nur falls die fehlt das CDN
-const AT_URL=['lib/alphaTab.min.js','https://cdn.jsdelivr.net/npm/@coderline/alphatab@1.9.0/dist/alphaTab.min.js'];
-const PDF_URL=['lib/pdf.min.js','https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js'];
-const PDFW_URL=['lib/pdf.worker.min.js','https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js'];
-const loadLib=list=>list.reduce((p,u)=>p.catch(()=>loadScript(u)), Promise.reject());
-const libs={};
-function loadScript(u){
-  return libs[u] || (libs[u]=new Promise((res,rej)=>{
-    const s=document.createElement('script'); s.src=u; s.async=true;
-    s.onload=()=>res(); s.onerror=()=>{ delete libs[u]; rej(new Error('Bibliothek konnte nicht geladen werden (Internetverbindung?)')); };
-    document.body.appendChild(s);
-  }));
-}
-
 /* ---------- Guitar Pro / MusicXML über alphaTab ---------- */
-function readGp(bytes){
-  const settings=new alphaTab.Settings();
-  const score=alphaTab.importer.ScoreLoader.loadScoreFromBytes(bytes, settings);
+function readGp(bytes, AT){
+  AT=AT||alphaTab;
+  const settings=new AT.Settings();
+  const score=AT.importer.ScoreLoader.loadScoreFromBytes(bytes, settings);
   const res={title:(score.title||'').trim(), tempo:score.tempo||0, tracks:[]};
   score.tracks.forEach((tr,ti)=>{
     const st=tr.staves && tr.staves[0];
@@ -780,9 +824,9 @@ function readGp(bytes){
       const map=new Map();
       for(const v of bar.voices) for(const bt of v.beats){
         if(bt.graceType || bt.isRest || !bt.notes || !bt.notes.length) continue;
-        const on=Math.round(bt.displayStart/120)/8;
+        const on=Math.round(bt.displayStart/40)/24; // 960 Ticks je Viertel, Raster 1/24 für Triolen
         if(on>=B-EPS) continue;
-        const dur=Math.max(0.125, Math.round(bt.displayDuration/120)/8);
+        const dur=Math.max(0.125, Math.round(bt.displayDuration/40)/24);
         let e=map.get(on); if(!e){ e={on, dur, midi:[], tied:[]}; map.set(on,e); } else e.dur=Math.max(e.dur,dur);
         for(const nt of bt.notes){
           if(nt.isDead) continue;
@@ -804,6 +848,23 @@ function readGp(bytes){
     res.tracks.push({name:(tr.name||'').trim()||`Spur ${ti+1}`, bars, tuning:tun, capo:st.capo||0, notes:total});
   });
   return res;
+}
+
+/*/PURE*/
+
+/* ---------- Bibliotheken bei Bedarf laden ---------- */
+// Zuerst die Kopie neben der Seite, nur falls die fehlt das CDN
+const AT_URL=['lib/alphaTab.min.js','https://cdn.jsdelivr.net/npm/@coderline/alphatab@1.9.0/dist/alphaTab.min.js'];
+const PDF_URL=['lib/pdf.min.js','https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js'];
+const PDFW_URL=['lib/pdf.worker.min.js','https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js'];
+const loadLib=list=>list.reduce((p,u)=>p.catch(()=>loadScript(u)), Promise.reject());
+const libs={};
+function loadScript(u){
+  return libs[u] || (libs[u]=new Promise((res,rej)=>{
+    const s=document.createElement('script'); s.src=u; s.async=true;
+    s.onload=()=>res(); s.onerror=()=>{ delete libs[u]; rej(new Error('Bibliothek konnte nicht geladen werden (Internetverbindung?)')); };
+    document.body.appendChild(s);
+  }));
 }
 
 /* ---------- PDF (exportierte Tab-PDFs) ---------- */
@@ -1195,6 +1256,7 @@ function render(){
     const all=bars.flatMap(b=>[...b.hands.rh, ...b.hands.lh].flatMap(e=>e.midi));
     if(!all.length){ lastScore=null; drawScore(false); setButtons(false); setStatus('Noch keine Töne erkannt.', true); return; }
     const fifths=o.key==='auto' ? detectKey(all) : +o.key;
+    transposeChords(bars, o.transpose, fifths);
     lastScore={bars, fifths, o};
     drawScore(false);
     setButtons(true);
@@ -1203,11 +1265,12 @@ function render(){
     note='';
   }catch(e){ console.error(e); setStatus('Fehler beim Umrechnen: '+(e && e.message || e), true); }
 }
-function makeNotes(dur, keys, clef, rest){
-  return splitDur(dur).map(([v,code,dots])=>{
+function makeNotes(dur, keys, clef, rest, on){
+  return splitDur(dur, on).map(([v,code,dots,trip])=>{
     const k = rest ? [code==='w' ? (clef==='treble'?'d/5':'f/3') : (clef==='treble'?'b/4':'d/3')] : keys;
     const n=new VF.StaveNote({clef, keys:k, duration:code+(rest?'r':''), dots, auto_stem:!rest});
     if(dots){ try{ VF.Dot.buildAndAttach([n],{all:true}); }catch(e){ for(let i=0;i<keys.length;i++) n.addModifier(new VF.Dot(), i); } }
+    n._u=Math.round(v*24); n._trip=!!trip;
     return n;
   });
 }
@@ -1264,7 +1327,7 @@ function drawScore(forPrint){
         bar.hands[h].forEach(ev=>{
           const rest=!ev.midi.length;
           const keys=rest ? [clef==='treble'?'b/4':'d/3'] : ev.midi.map(m=>vfKey(spell(m,fifths)));
-          const ns=makeNotes(ev.dur, keys, clef, rest);
+          const ns=makeNotes(ev.dur, keys, clef, rest, ev.on);
           ev._vf=ns[0];
           if(!rest && ns.length>1) for(let k=0;k<ns.length-1;k++) ties.push([ns[k],ns[k+1],ev.midi.length]);
           const pv=prev[clef];
@@ -1277,6 +1340,16 @@ function drawScore(forPrint){
           arr.push(...ns);
         });
       });
+      // Triolen vor dem Formatieren anlegen, sie ändern die Notenlängen
+      const tuplets=[];
+      [tn,bn].forEach(arr=>{
+        const tm=tupletMarks(arr.map(n=>({trip:n._trip, u:n._u}))); let g=null;
+        arr.forEach((n,i)=>{
+          if(tm[i]&1) g=[];
+          if(g) g.push(n);
+          if(tm[i]&2 && g){ const beamable=g.every(x=>!x.isRest() && x._u<16); tuplets.push(new VF.Tuplet(g,{num_notes:3, notes_occupied:2, bracketed:!beamable})); g=null; }
+        });
+      });
       const mk=ns=>{ const v=new VF.Voice({num_beats:bar.ts.num, beat_value:bar.ts.den}).setMode(VF.Voice.Mode.SOFT); v.addTickables(ns); return v; };
       const tv=mk(tn), bv=mk(bn);
       try{ VF.Accidental.applyAccidentals([tv],keySpec); VF.Accidental.applyAccidentals([bv],keySpec); }catch(e){}
@@ -1287,6 +1360,7 @@ function drawScore(forPrint){
       new VF.Formatter().joinVoices([tv]).joinVoices([bv]).format([tv,bv], Math.max(40, ts.getNoteEndX()-start-12));
       tv.draw(ctx,ts); bv.draw(ctx,bs);
       beams.forEach(b=>b.setContext(ctx).draw());
+      tuplets.forEach(t=>t.setContext(ctx).draw());
       ties.forEach(([a,b,n])=>{ const idx=[...Array(n).keys()]; new VF.StaveTie({first_note:a, last_note:b, first_indices:idx, last_indices:idx}).setContext(ctx).draw(); });
       xties.forEach(t=>{
         try{
@@ -1516,6 +1590,10 @@ if(!VF){ setStatus('Die Notensatz-Bibliothek konnte nicht geladen werden. Bitte 
 else {
   if(framed){
     $('frameHint').hidden=false;
+  } else if('serviceWorker' in navigator && (location.protocol==='https:' || location.hostname==='localhost')){
+    // Als App installierbar und offline nutzbar (nicht im eingebetteten Claude-Fenster)
+    const l=document.createElement('link'); l.rel='manifest'; l.href='manifest.webmanifest'; document.head.appendChild(l);
+    navigator.serviceWorker.register('sw.js').catch(()=>{});
   }
   if(!restore()) tracks=[newTrack('text',{name:'Beispiel: Gitarre 2', text:EXAMPLE, example:true})];
   renderTracks(); render();
