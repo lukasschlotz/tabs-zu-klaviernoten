@@ -943,5 +943,38 @@ test('Üben mit Klavier-Modus: Pedal hält den Ton auch im Übe-Plan', () => {
   eq(p2.notes.map(n => n.m + ':' + n.st + '-' + n.en), ['64:0-0.5', '40:2-2.5'], 'ohne Pedal wie notiert, halbes Tempo');
 });
 
+/* ---------- Probenmodus ---------- */
+test('Probenmodus: Seiten aus ganzen Notenzeilen', () => {
+  // Titel, Untertitel, fünf Notenzeilen à 200 px, Seitenhöhe 500 px
+  const blocks = [{ top: 4, height: 32 }, { top: 38, height: 20 }, ...[0, 1, 2, 3, 4].map(k => ({ top: 58 + 200 * k, height: 200 }))];
+  const pages = A.pageBreaks(blocks, 500);
+  eq(pages, [{ y: 0, first: 0 }, { y: 458, first: 4 }, { y: 858, first: 6 }]);
+  eq(blocks.every(b => b.top + b.height <= pages[A.pageAt(pages, b.top)].y + 500), true, 'keine Zeile wird zerschnitten');
+  eq(A.pageAt(pages, blocks[5].top), 1, 'Zeile 4 steht auf Seite 2');
+  eq(A.pageAt(pages, blocks[6].top), 2);
+  eq(A.pageAt(pages, 0), 0);
+  eq(A.pageBreaks([{ top: 0, height: 250 }, { top: 250, height: 250 }], 500), [{ y: 0, first: 0 }], 'genau eine Seite voll');
+  eq(A.pageBreaks([], 500), [{ y: 0, first: 0 }], 'leer');
+  eq(A.pageBreaks(blocks, 0), [{ y: 0, first: 0 }], 'ohne Höhe');
+});
+
+test('Probenmodus: zu hohe Zeile wird geteilt, danach geht es normal weiter', () => {
+  const blocks = [{ top: 0, height: 100 }, { top: 100, height: 1100 }, { top: 1200, height: 100 }];
+  const pages = A.pageBreaks(blocks, 500);
+  eq(pages, [{ y: 0, first: 0 }, { y: 100, first: 1 }, { y: 600, first: 1 }, { y: 1100, first: 1 }]);
+  eq(A.pageAt(pages, blocks[2].top), 3, 'kleine Zeile passt unter den Rest');
+  eq(A.pageAt(pages, blocks[1].top), 1);
+  eq(A.pageBreaks([{ top: 4, height: 1200 }], 500).map(p => p.y), [0, 500, 1000], 'erste Seite bleibt nicht leer');
+});
+
+test('Probenmodus: Stufen der Notengröße', () => {
+  eq(A.zoomStep(1, 1), 1.15);
+  eq(A.zoomStep(1, -1), 0.9);
+  eq(A.zoomStep(1.2, 1), 1.3, 'erst runden, dann weiter');
+  eq(A.zoomStep(1.08, 0), 1.15);
+  eq(A.zoomStep(2.3, 1), 2.3, 'oben begrenzt');
+  eq(A.zoomStep(0.5, -1), 0.8, 'unten begrenzt');
+});
+
 console.log(`\n${passed} bestanden, ${failed} fehlgeschlagen`);
 process.exit(failed ? 1 : 0);

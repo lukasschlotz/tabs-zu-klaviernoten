@@ -91,6 +91,22 @@ details.ueben input[type=range]{padding:0;border:0;background:none;accent-color:
 #score .sys svg{display:block;max-width:100%;height:auto}
 #score .hl{position:absolute;background:rgba(255,91,46,.2);border-radius:4px;pointer-events:none;display:none}
 #score .ph{color:#777;text-align:center;margin:80px 0}
+/* Probenmodus: Noten bildschirmfüllend, seitenweise aus ganzen Notenzeilen (nur Bildschirm, Druck bleibt unverändert) */
+.rbar,.rtoast{display:none}
+@media screen{
+  body.probe{overflow:hidden}
+  body.probe header,body.probe .side,body.probe .tools,body.probe .help,body.probe .foot,body.probe #xmlbox,body.probe .hint{display:none!important}
+  body.probe .paper{position:fixed;z-index:50;top:52px;left:0;right:0;bottom:0;min-height:0;margin:0;padding:0 max(12px,2vw);border-radius:0;box-shadow:none;overflow:hidden;outline:none;touch-action:none;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+  body.probe #score{position:relative;width:calc(100% / var(--rz,1));transform-origin:0 0;transform:scale(var(--rz,1)) translateY(calc(var(--ry,0) * -1px));clip-path:inset(0 0 var(--rcut,0px) 0)}
+  body.probe .rbar{display:flex;position:fixed;z-index:51;top:0;left:0;right:0;height:52px;align-items:center;gap:6px;padding:0 6px 0 14px;background:var(--bg);color:var(--ink);border-bottom:1px solid var(--line);font-size:15px}
+  .rbar .rpg{font-weight:600;white-space:nowrap}
+  .rbar .rti{flex:1;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-left:6px}
+  .rbar .rzl{min-width:3.6em;text-align:center;font-size:14px;color:var(--mute);white-space:nowrap}
+  .rbar .ic{font-size:20px}
+  body.probe .rtoast{display:block;position:fixed;z-index:52;left:50%;bottom:18px;transform:translateX(-50%);width:max-content;max-width:min(92vw,560px);padding:10px 16px;border-radius:10px;background:rgba(21,21,24,.92);color:var(--ink);font-size:15px;text-align:center;pointer-events:none;opacity:0;transition:opacity .3s}
+  body.probe .rtoast.show{opacity:1}
+}
+@media (prefers-reduced-motion:reduce){.rtoast{transition:none!important}}
 #xmlbox{width:100%;height:120px;font:12px "JetBrains Mono",monospace;display:none;padding:8px}
 #score{position:relative}
 #score .rtap{position:absolute;min-height:0;padding:0;border:0;border-radius:6px;background:transparent;color:inherit;cursor:pointer}
@@ -243,6 +259,7 @@ details.ueben input[type=range]{padding:0;border:0;background:none;accent-color:
       <label class="t">Titel<input id="title" type="text" placeholder="Songtitel" autocomplete="off"></label>
       <label class="bpm">Tempo<input id="bpm" type="number" min="30" max="300" value="96" inputmode="numeric"></label>
       <button class="pri" id="btnPlay" disabled>▶ Anhören</button>
+      <button id="btnProbe" disabled>Probenmodus</button>
       <button id="btnPrint" disabled>Drucken / PDF</button>
       <button id="btnXml" disabled>MusicXML</button>
       <button id="btnCopy" disabled>MusicXML kopieren</button>
@@ -342,6 +359,18 @@ details.ueben input[type=range]{padding:0;border:0;background:none;accent-color:
       <li>„Nur rechte Hand“ oder „Nur linke Hand“ spielt eine Hand vor, die andere spielst du selbst. Das lässt sich auch während des Abspielens umstellen.</li>
       <li>Der Takt, der gerade klingt, ist im Notenbild markiert.</li>
       <li>Der Klavierklang ist ein aufgenommener Flügel (Salamander Grand Piano). Er wird beim ersten Anhören geladen, je nach Stück bis etwa 2 MB, und danach im Browser gespeichert, auch für den Proberaum ohne Internet. Fehlt er, klingt ein einfacher Synthesizer.</li>
+    </ul>
+  </div>
+  <div>
+    <h2>Probenmodus am iPad</h2>
+    <ul>
+      <li>„Probenmodus“ zeigt die Noten groß im Vollbild, ohne Eingabebereich. Eine Seite besteht immer aus ganzen Notenzeilen, keine Zeile wird zerschnitten.</li>
+      <li>Umblättern: rechte Bildschirmhälfte antippen oder nach links wischen, zurück über die linke Hälfte. Mit Tastatur: Pfeiltasten, Bild ↓/↑ oder Leertaste.</li>
+      <li>Bluetooth-Umblätterpedale gehen, wenn sie als Tastatur Pfeiltasten, Bild auf/ab oder die Leertaste senden. Die meisten Pedale lassen sich darauf umstellen.</li>
+      <li>Mit − und + die Notengröße ändern. Die Noten werden dann für die Breite neu gesetzt; die Größe bleibt gespeichert.</li>
+      <li>Solange der Probenmodus läuft, bleibt der Bildschirm an, wenn der Browser das kann. Sonst am iPad unter Einstellungen → Anzeige &amp; Helligkeit die automatische Sperre verlängern.</li>
+      <li>Beenden mit „Beenden“ oder Esc. Beendet Safari auf dem iPad das Vollbild von sich aus, bleiben die Noten auf der Seite stehen; „Vollbild“ holt es zurück.</li>
+      <li>Das iPhone kennt kein Vollbild für Webseiten, dort füllen die Noten das Browserfenster; als App vom Home-Bildschirm gestartet ist es fast der ganze Bildschirm.</li>
     </ul>
   </div>
 </section>
@@ -1203,6 +1232,30 @@ function sectionRanges(bars){
   const out=[];
   bars.forEach((b,i)=>{ if(!b.label) return; if(out.length) out[out.length-1].to=i; out.push({label:b.label, from:i+1, to:bars.length}); });
   return out;
+}
+/* ---------- Probenmodus: Seiten und Notengröße ---------- */
+// blocks: [{top, height}] von oben nach unten (Titel, Notenzeilen), H: Seitenhöhe.
+// Ergebnis: Seiten [{y, first}] mit oberem Rand y und dem ersten Block der Seite.
+// Eine Seite nimmt nur ganze Blöcke auf; nur ein Block, der allein höher als H ist, wird geteilt.
+function pageBreaks(blocks, H){
+  const pages=[{y:0, first:0}];
+  if(!(H>0)) return pages;
+  let y=0, n=0;
+  blocks.forEach((b,i)=>{
+    const bot=b.top+b.height;
+    if(n && bot-y>H+0.5){ y=b.top; pages.push({y, first:i}); n=0; }
+    n++;
+    while(bot-y>H+0.5){ y+=H; pages.push({y, first:i}); }
+  });
+  return pages;
+}
+// Seite, auf der die Höhe y beginnt (z. B. der obere Rand einer Notenzeile)
+function pageAt(pages, y){ let p=0; pages.forEach((pg,i)=>{ if(pg.y<=y+0.5) p=i; }); return p; }
+const ZOOMS=[0.8, 0.9, 1, 1.15, 1.3, 1.5, 1.75, 2, 2.3];
+// nächste Stufe zu z, dann dir Stufen weiter (dir 0: nur runden)
+function zoomStep(z, dir){
+  let k=0; ZOOMS.forEach((v,i)=>{ if(Math.abs(v-z)<Math.abs(ZOOMS[k]-z)) k=i; });
+  return ZOOMS[Math.max(0, Math.min(ZOOMS.length-1, k+(dir||0)))];
 }
 
 /* ---------- Spuren zusammenführen ---------- */
@@ -2577,6 +2630,164 @@ function closeBarMenu(back){
 }
 document.addEventListener('pointerdown', e=>{ if(menuGi>=0 && !(e.target.closest && e.target.closest('#barMenu, #score .rtap'))) closeBarMenu(); });
 document.addEventListener('keydown', e=>{ if(e.key==='Escape' && menuGi>=0) closeBarMenu(true); });
+
+/* ---------- Probenmodus (Vollbild, seitenweise blättern) ---------- */
+// #score wird schmaler (Breite / Notengröße) und per CSS hochskaliert: Der ResizeObserver setzt die Noten
+// dann für diese Breite neu, größer und mit weniger Takten pro Zeile. Eine Seite = ganze Notenzeilen.
+const probe={on:false, z:1, pages:[{y:0, first:0}], cur:0, anchor:0, fs:false, wl:null, wlBusy:false, back:null, raf:0, toastT:0, sx:null, sy:0, swiped:false};
+const paper=document.querySelector('.paper'), PKEY='tabklavier.probe';
+paper.insertAdjacentHTML('afterbegin', `<div class="rbar" role="toolbar" aria-label="Probenmodus">
+  <span class="rpg" id="probePage" aria-live="polite"></span><span class="rti" id="probeTitle"></span>
+  <button class="ic" data-r="out" aria-label="Noten kleiner">−</button><span class="rzl" id="probeZoom"></span>
+  <button class="ic" data-r="in" aria-label="Noten größer">+</button>
+  <button data-r="fs" hidden>Vollbild</button><button data-r="end">Beenden</button>
+</div>`);
+paper.insertAdjacentHTML('beforeend', '<div class="rtoast" id="probeToast" role="status"></div>');
+try{ const z=+JSON.parse(localStorage.getItem(PKEY)||'{}').z; probe.z=z>0 ? zoomStep(z,0) : zoomStep(Math.min(1.5, Math.max(1, Math.min(screen.width, screen.height)/760)), 0); }catch(e){}
+const fsEl=()=>document.fullscreenElement||document.webkitFullscreenElement||null;
+const fsReqFn=()=>{ const de=document.documentElement; return (document.fullscreenEnabled||document.webkitFullscreenEnabled) && (de.requestFullscreen||de.webkitRequestFullscreen); };
+function probeFsBtn(show){ paper.querySelector('[data-r=fs]').hidden=!show; }
+// Vollbild nur aus einem echten Tipp/Klick heraus anfordern; ohne Vollbild (iPhone) bleibt die feste Vollfläche
+function probeFsReq(){
+  const req=fsReqFn(), ua=navigator.userActivation;
+  if(!req || (ua && !ua.isActive)) return false;
+  try{ const p=req.call(document.documentElement); if(p && p.catch) p.catch(()=>{}); }catch(e){ return false; }
+  setTimeout(()=>{ if(probe.on && !fsEl()) probeFsBtn(true); }, 1500); // abgelehnt oder unbeantwortet
+  return true;
+}
+function probeToast(msg, ms){
+  const t=$('probeToast'); t.textContent=msg; t.classList.add('show');
+  clearTimeout(probe.toastT); probe.toastT=setTimeout(()=>t.classList.remove('show'), ms||1600);
+}
+function probeShow(){
+  const pg=probe.pages[probe.cur]||probe.pages[0], nx=probe.pages[probe.cur+1], h=$('score').offsetHeight;
+  paper.style.setProperty('--ry', pg.y);
+  // Alles ab der nächsten Seite ausblenden, damit unten keine angeschnittene Zeile hereinragt
+  paper.style.setProperty('--rcut', (nx ? Math.max(0, h-nx.y) : 0)+'px');
+  $('probePage').textContent=`Seite ${probe.cur+1} / ${probe.pages.length}`;
+}
+// probe.anchor ist der Takt oben auf der Seite: Er bleibt beim Neusetzen (Drehen, Notengröße) im Bild.
+function probeLayout(){
+  if(!probe.on) return;
+  const kids=[...$('score').children], blocks=kids.map(el=>({top:el.offsetTop, height:el.offsetHeight}));
+  probe.pages=pageBreaks(blocks, paper.getBoundingClientRect().height/probe.z);
+  const L=layout[probe.anchor], k=L ? kids.indexOf(L.div) : -1;
+  probe.cur=k>=0 ? pageAt(probe.pages, blocks[k].top) : 0;
+  probeShow();
+}
+function probeSoon(){ cancelAnimationFrame(probe.raf); probe.raf=requestAnimationFrame(()=>{ probe.raf=requestAnimationFrame(probeLayout); }); }
+function probeGo(to){
+  const n=Math.max(0, Math.min(probe.pages.length-1, to));
+  if(n===probe.cur){ if(to!==n) probeToast(to>n ? 'Das ist die letzte Seite.' : 'Das ist die erste Seite.'); return; }
+  const el=$('score').children[probe.pages[n].first];
+  probe.cur=n; probe.anchor=Math.max(0, layout.findIndex(L=>L && L.div===el)); probeShow();
+}
+function probeZoom(dir){
+  if(dir){ const z=zoomStep(probe.z, dir); if(z===probe.z) return; probe.z=z; try{ localStorage.setItem(PKEY, JSON.stringify({z})); }catch(e){} }
+  paper.style.setProperty('--rz', probe.z);
+  $('probeZoom').textContent=Math.round(probe.z*100)+' %';
+  paper.querySelector('[data-r=out]').disabled=probe.z===ZOOMS[0];
+  paper.querySelector('[data-r=in]').disabled=probe.z===ZOOMS[ZOOMS.length-1];
+  probeSoon();
+}
+async function probeLock(){
+  if(!('wakeLock' in navigator) || probe.wl || probe.wlBusy || document.visibilityState!=='visible') return;
+  probe.wlBusy=true;
+  try{
+    const wl=await navigator.wakeLock.request('screen');
+    if(!probe.on){ wl.release().catch(()=>{}); return; }
+    probe.wl=wl; wl.addEventListener('release',()=>{ if(probe.wl===wl) probe.wl=null; });
+  }catch(e){} finally{ probe.wlBusy=false; }
+}
+function probeUnlock(){ const wl=probe.wl; probe.wl=null; if(wl) wl.release().catch(()=>{}); }
+function probeEnter(){
+  if(probe.on || !lastScore) return;
+  probeFsBtn(fsReqFn() && !probeFsReq()); // zuerst, solange der Tipp als Nutzeraktion gilt
+  stopPlay();
+  Object.assign(probe, {on:true, fs:false, back:window.scrollY, cur:0, anchor:0});
+  document.body.classList.add('probe');
+  $('probeTitle').textContent=$('title').value.trim();
+  paper.setAttribute('tabindex','-1'); paper.focus({preventScroll:true});
+  probeZoom(0); probeLayout(); probeLock();
+  probeToast('Weiter: rechts tippen, Pfeiltaste, Leertaste oder Pedal. Zurück: links tippen. Ende: Esc.', 4500);
+}
+function probeExit(){
+  if(!probe.on) return;
+  probe.on=false;
+  document.body.classList.remove('probe');
+  paper.removeAttribute('tabindex'); ['--ry','--rz','--rcut'].forEach(v=>paper.style.removeProperty(v));
+  $('probeToast').classList.remove('show');
+  probeUnlock();
+  if(fsEl()){ try{ const ex=document.exitFullscreen||document.webkitExitFullscreen, p=ex && ex.call(document); if(p && p.catch) p.catch(()=>{}); }catch(e){} }
+  probe.fs=false;
+  $('btnProbe').focus({preventScroll:true});
+  const y=probe.back;
+  requestAnimationFrame(()=>requestAnimationFrame(()=>window.scrollTo(0, y)));
+  setTimeout(()=>{ probe.back=null; }, 1500);
+}
+function probeFs(){
+  if(!probe.on){ if(probe.back!==null && !fsEl()) window.scrollTo(0, probe.back); return; }
+  if(fsEl()){ probe.fs=true; probeFsBtn(false); }
+  else if(probe.fs){
+    // Am Rechner beendet Esc das Vollbild und damit den Probenmodus. Auf iPad/iPhone beendet Safari das Vollbild
+    // auch von sich aus (Schutzhinweis, Wischgeste): Dann bleiben die Noten auf der Seite stehen, nur ohne Vollbild.
+    probe.fs=false;
+    if(!(window.matchMedia && matchMedia('(any-pointer: coarse)').matches)){ probeExit(); return; }
+    probeFsBtn(!!fsReqFn()); probeToast('Vollbild beendet. „Vollbild“ holt es zurück, „Beenden“ schließt den Probenmodus.', 3500);
+  }
+  probeSoon();
+}
+$('btnProbe').addEventListener('click', probeEnter);
+document.addEventListener('fullscreenchange', probeFs);
+document.addEventListener('webkitfullscreenchange', probeFs);
+document.addEventListener('visibilitychange',()=>{ if(probe.on && document.visibilityState==='visible') probeLock(); });
+window.addEventListener('resize',()=>{ if(probe.on) probeSoon(); });
+// Nach jedem Neuzeichnen: Seiten neu berechnen, Knopf passend freigeben
+new MutationObserver(()=>{ $('btnProbe').disabled=!lastScore; if(probe.on) probeLayout(); }).observe($('score'), {childList:true});
+paper.querySelector('.rbar').addEventListener('click', e=>{
+  e.stopPropagation();
+  const b=e.target.closest('button'); if(!b || !probe.on) return;
+  const r=b.dataset.r;
+  if(r==='end'){ probeExit(); return; }
+  if(r==='fs') probeFsBtn(!probeFsReq());
+  else probeZoom(r==='in' ? 1 : -1);
+  paper.focus({preventScroll:true}); // Leertaste/Pedal soll wieder blättern, nicht den Knopf auslösen
+});
+paper.addEventListener('click', e=>{
+  if(!probe.on) return;
+  if(probe.swiped){ probe.swiped=false; return; }
+  const r=paper.getBoundingClientRect();
+  probeGo(probe.cur + (e.clientX < r.left+r.width/2 ? -1 : 1));
+});
+paper.addEventListener('pointerdown', e=>{ probe.swiped=false; probe.sx=probe.on && e.pointerType!=='mouse' ? e.clientX : null; probe.sy=e.clientY; });
+paper.addEventListener('pointercancel', ()=>{ probe.sx=null; });
+paper.addEventListener('pointerup', e=>{
+  if(!probe.on || probe.sx===null) return;
+  const dx=e.clientX-probe.sx, dy=e.clientY-probe.sy; probe.sx=null;
+  if(Math.abs(dx)>50 && Math.abs(dx)>1.5*Math.abs(dy)){ probe.swiped=true; probeGo(probe.cur + (dx<0 ? 1 : -1)); }
+});
+// Tastatur und Bluetooth-Pedale (senden Pfeiltasten, Bild auf/ab oder Leertaste)
+document.addEventListener('keydown', e=>{
+  if(!probe.on || e.altKey || e.ctrlKey || e.metaKey) return;
+  const k=e.key;
+  if((k==='Enter' || k===' ') && e.target.closest && e.target.closest('.rbar button')) return;
+  let act=null;
+  if(k==='Escape' || k==='Esc') act='end';
+  else if(k==='ArrowRight' || k==='ArrowDown' || k==='PageDown' || k==='Enter' || (k===' ' && !e.shiftKey)) act=1;
+  else if(k==='ArrowLeft' || k==='ArrowUp' || k==='PageUp' || k==='Backspace' || k===' ') act=-1;
+  else if(k==='Home') act='first';
+  else if(k==='End') act='last';
+  else if(k==='+' || k==='=') act='in';
+  else if(k==='-' || k==='_') act='out';
+  if(act===null) return;
+  e.preventDefault();
+  if(e.repeat && typeof act==='number') return; // gehaltene Taste blättert nicht durch
+  if(act==='end') probeExit();
+  else if(act==='first') probeGo(0);
+  else if(act==='last') probeGo(probe.pages.length-1);
+  else if(act==='in' || act==='out') probeZoom(act==='in' ? 1 : -1);
+  else probeGo(probe.cur+act);
+});
 
 /* ---------- Dateien ---------- */
 function baseName(n){ return n.replace(/\.[^.]+$/,'').replace(/[_]+/g,' ').trim(); }
