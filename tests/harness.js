@@ -10,5 +10,8 @@ const example = html.slice(exStart, html.indexOf('`;', exStart) + 2);
 const NAMES = ['parseTextTab', 'textBars', 'mergeTracks', 'playOrder', 'expandBars', 'buildMusicXML', 'detectKey',
   'noteName', 'tuningFromLetters', 'tuningFromString', 'quantize', 'splitDur', 'restParts', 'transposeChord', 'transposeChords', 'tupletMarks', 'readGp', 'chordTones', 'voiceChord', 'parseChordSheet', 'chordBars', 'accompBar', 'tuneShift', 'EXAMPLE'];
 
+// Teilen per Link
+NAMES.push('b64uEncode', 'b64uDecode', 'inflateRaw', 'cleanTrack', 'cleanState', 'shareBytes', 'packShare', 'decodeShare');
+
 module.exports = new Function(code + '\n' + example + '\nreturn {' +
   NAMES.map(n => `${n}: typeof ${n} !== 'undefined' ? ${n} : undefined`).join(', ') + '};')();
