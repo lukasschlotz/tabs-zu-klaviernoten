@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Impressum und Datenschutz · Tabs zu Klaviernoten</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#151518">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<style>
+@font-face{font-family:Archivo;font-style:normal;font-weight:400;font-display:swap;src:url(fonts/archivo-latin-400-normal.woff2) format("woff2")}
+@font-face{font-family:Archivo;font-style:normal;font-weight:800;font-display:swap;src:url(fonts/archivo-latin-800-normal.woff2) format("woff2")}
+:root{color-scheme:dark;--bg:#151518;--panel:#202026;--line:#36363e;--ink:#f2f0ea;--mute:#aeaca5;--acc:#ff5b2e;--acc-ink:#1d0c05}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Archivo,system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:760px;margin:0 auto;padding:32px max(16px,4vw) 64px}
+a{color:var(--ink);text-underline-offset:3px}
+a:hover{color:var(--acc)}
+.back{display:inline-block;margin-bottom:24px;color:var(--mute)}
+h1{font-size:clamp(30px,5vw,44px);line-height:1.1;font-weight:800;margin:0 0 32px}
+h2{font-size:24px;line-height:1.2;font-weight:800;margin:40px 0 12px}
+h3{font-size:17px;font-weight:800;margin:24px 0 4px}
+p,ul{margin:0 0 12px;color:#dddbd4}
+ul{padding-left:1.2em}
+li{margin:0 0 6px}
+address{font-style:normal;color:var(--ink);margin:0 0 12px}
+.box{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 20px;margin:0 0 12px}
+button{font:inherit;font-weight:600;min-height:44px;padding:0 18px;border-radius:10px;border:1px solid var(--line);background:#2a2a31;color:var(--ink);cursor:pointer}
+button:hover{border-color:var(--acc)}
+.ok{color:var(--mute);margin-left:12px}
+.small{color:var(--mute);font-size:14px}
+</style>
+</head>
+<body>
+<main>
+<a class="back" href="./">← Zurück zum Konverter</a>
+<h1>Impressum und Datenschutz</h1>
+
+<h2>Impressum</h2>
+<address>Lukas Schlotz<!-- Anschrift folgt --></address>
+<p>Kontakt: über die <a href="https://github.com/lukasschlotz/tabs-zu-klaviernoten/issues" target="_blank" rel="noopener">Rückmeldungen im GitHub-Projekt</a>.</p>
+<p>Ein privates, kostenloses Angebot ohne Werbung.</p>
+
+<h2>Datenschutz</h2>
+<div class="box">
+  <p><strong>Kurz gesagt:</strong> Keine Cookies, keine Statistik, keine Werbung. Tabs und Dateien, die du einfügst oder lädst, verlassen deinen Browser nicht. Schriften und Programmbibliotheken kommen vom selben Server wie die Seite, es werden keine fremden Dienste aufgerufen.</p>
+</div>
+
+<h3>Verantwortlich</h3>
+<p>Die oben im Impressum genannte Person.</p>
+
+<h3>Hosting bei GitHub Pages</h3>
+<p>Die Seite liegt bei GitHub Pages, einem Dienst der GitHub, Inc. (USA). Beim Aufruf verarbeitet GitHub technisch notwendige Daten wie deine IP-Adresse, den Zeitpunkt, die aufgerufene Datei und die Browserkennung, um die Seite auszuliefern. Nach eigener Angabe speichert GitHub die IP-Adresse der Besucher aus Sicherheitsgründen. Dabei können Daten in die USA übertragen werden. Rechtsgrundlage ist Art. 6 Abs. 1 lit. f DSGVO: das berechtigte Interesse, die Seite sicher und zuverlässig bereitzustellen. Ich selbst erhalte von diesen Daten nichts. Näheres in der <a href="https://docs.github.com/de/site-policy/privacy-policies/github-general-privacy-statement" target="_blank" rel="noopener">Datenschutzerklärung von GitHub</a>.</p>
+
+<h3>Was in deinem Browser bleibt</h3>
+<p>Damit deine Tabs und Einstellungen beim nächsten Besuch wieder da sind, speichert die Seite sie im lokalen Speicher deines Browsers (localStorage). Sie werden nicht übertragen. Guitar-Pro-Dateien und PDFs werden nur in deinem Browser gelesen, auch das Vorspielen läuft dort.</p>
+<p><button id="clear" type="button">Gespeicherte Eingaben löschen</button><span class="ok" id="ok" role="status"></span></p>
+
+<h3>Deine Rechte</h3>
+<p>Du hast das Recht auf Auskunft, Berichtigung, Löschung, Einschränkung der Verarbeitung und Widerspruch (Art. 15 bis 21 DSGVO). Außerdem kannst du dich bei einer Datenschutz-Aufsichtsbehörde beschweren, etwa beim Landesbeauftragten für den Datenschutz und die Informationsfreiheit Baden-Württemberg.</p>
+
+<h2>Ohne Gewähr</h2>
+<p>Die Umrechnung ist eine Schätzung, vor allem beim Rhythmus von Text-Tabs. Bitte die Noten gegenhören, bevor ihr sie probt. Die Seite enthält keine Songs; was du einfügst, bleibt deine Sache.</p>
+
+<h2>Verwendete Software</h2>
+<ul>
+  <li><a href="https://www.vexflow.com/" target="_blank" rel="noopener">VexFlow</a> 4.2.5 für den Notensatz, <a href="lizenzen/vexflow-MIT.txt">MIT-Lizenz</a></li>
+  <li><a href="https://www.alphatab.net/" target="_blank" rel="noopener">alphaTab</a> 1.9.0 zum Lesen von Guitar-Pro-Dateien, <a href="lizenzen/alphatab-MPL-2.0.txt">Mozilla Public License 2.0</a>. Unverändert übernommen; der Quelltext steht auf <a href="https://github.com/CoderLine/alphaTab" target="_blank" rel="noopener">github.com/CoderLine/alphaTab</a>.</li>
+  <li><a href="https://mozilla.github.io/pdf.js/" target="_blank" rel="noopener">PDF.js</a> 3.11.174 zum Lesen von Tab-PDFs, <a href="lizenzen/pdfjs-Apache-2.0.txt">Apache License 2.0</a></li>
+  <li>Schriften Archivo und JetBrains Mono, je <a href="lizenzen/archivo-OFL-1.1.txt">SIL Open Font License 1.1</a> (<a href="lizenzen/jetbrains-mono-OFL-1.1.txt">JetBrains Mono</a>), über Fontsource</li>
+</ul>
+<p class="small">Stand: Dezember 2026</p>
+</main>
+<script>
+document.getElementById('clear').addEventListener('click',()=>{
+  let msg='Gelöscht.';
+  try{ localStorage.removeItem('tabklavier.v1'); }catch(e){ msg='Der Browser lässt das hier nicht zu.'; }
+  document.getElementById('ok').textContent=msg;
+});
+</script>
+</body>
+</html>
