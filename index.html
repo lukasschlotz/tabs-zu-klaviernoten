@@ -180,8 +180,10 @@ details.opts summary{cursor:pointer;font-weight:600;min-height:48px;display:flex
       <button id="btnPrint" disabled>Drucken / PDF</button>
       <button id="btnXml" disabled>MusicXML</button>
       <button id="btnCopy" disabled>MusicXML kopieren</button>
+      <button id="btnMidi" disabled>MIDI</button>
     </div>
     <p class="hint" id="frameHint" hidden>In dieser eingebetteten Ansicht sperrt der Browser Drucken und Downloads. Drucken und Herunterladen klappen in der <a href="https://lukasschlotz.github.io/tabs-zu-klaviernoten/" target="_blank" rel="noopener">öffentlichen Version</a>; hier geht „MusicXML kopieren“ und dann in MuseScore öffnen.</p>
+    <p class="hint" id="midiHint" hidden>MIDI-Dateien kann der Browser in dieser eingebetteten Ansicht nicht speichern. In der <a href="https://lukasschlotz.github.io/tabs-zu-klaviernoten/" target="_blank" rel="noopener">öffentlichen Version</a> auf „MIDI“ tippen, dann landet die Datei im Download-Ordner.</p>
     <textarea id="xmlbox" readonly aria-label="MusicXML-Text"></textarea>
     <div class="paper"><div id="score"><p class="ph">Hier erscheinen die Klaviernoten.</p></div></div>
   </section>
@@ -214,6 +216,7 @@ details.opts summary{cursor:pointer;font-weight:600;min-height:48px;display:flex
       <li>Klingende Tonhöhe: Gitarrennoten stehen eine Oktave tiefer, als Gitarristen sie lesen. Mit „Oktave“ pro Spur lässt sich das ändern.</li>
       <li>Priorität 1 bestimmt in jeder Hand den Rhythmus; weitere Spuren ergänzen nur gleichzeitige Töne oder füllen Pausen.</li>
       <li>Eingescannte PDFs (Fotos) können nicht umgerechnet werden.</li>
+      <li>„MIDI“ speichert den Klaviersatz als MIDI-Datei fürs Keyboard (z. B. per USB-Stick) oder für GarageBand, Logic und Co.: rechte Hand auf Kanal 1, linke auf Kanal 2, mit Tempo, Taktart und Tonart, Wiederholungen ausgeschrieben. Das Tempo kommt aus dem Feld „Tempo“, bei Guitar Pro aus der Datei.</li>
       <li>Akkord-Sheets haben keinen Rhythmus: Jeder Akkord gilt erst einmal einen Takt. Unter „Akkorddauer“ lässt sich das auf einen halben oder zwei Takte ändern; Capo und Stimmung (z. B. Halbton tiefer) werden eingerechnet.</li>
       <li>Shuffle oder Triolen im Text-Tab: Rhythmus auf „Triolen / Shuffle“ stellen. Guitar-Pro-Dateien bringen Triolen selbst mit.</li>
       <li>Auf iPad oder Handy über „Teilen“ → „Zum Home-Bildschirm“ als App ablegen. Nach dem ersten Öffnen klappt sie auch ohne Internet, etwa im Proberaum.</li>
@@ -1018,6 +1021,56 @@ function buildMusicXML(S, title){
   });
   return x+'</part>\n</score-partwise>\n';
 }
+/* ---------- MIDI (Standard-MIDI-Datei Typ 1) ---------- */
+/* Spur 1: Titel, Tempo, Taktart, Tonart, Abschnitte als Marker. Spur 2: rechte Hand (Kanal 1), Spur 3: linke Hand (Kanal 2).
+   960 Ticks je Viertel, also 40 je 24stel: Triolen gehen genau auf. Wiederholungen werden ausgeschrieben, Haltebögen zusammengezogen. */
+const PPQ=960;
+function midiVlq(n){ const a=[n&0x7f]; while((n>>>=7)>0) a.unshift((n&0x7f)|0x80); return a; }
+function midiText(type, s){
+  const b=[...String(s||'').replace(/[äöüÄÖÜß]/g,c=>({'ä':'ae','ö':'oe','ü':'ue','Ä':'Ae','Ö':'Oe','Ü':'Ue','ß':'ss'}[c])).normalize('NFD').replace(/[^\x20-\x7e]/g,'')].map(c=>c.charCodeAt(0));
+  return [0xff, type, ...midiVlq(b.length), ...b];
+}
+function midiTrack(evs, end){
+  evs.sort((a,b)=>a.t-b.t || a.k-b.k); // gleicher Zeitpunkt: Meta, dann Note-Off, dann Note-On
+  const out=[]; let p=0;
+  for(const e of evs){ out.push(...midiVlq(e.t-p), ...e.d); p=e.t; }
+  out.push(...midiVlq(Math.max(0,end-p)), 0xff, 0x2f, 0);
+  const n=out.length;
+  return [0x4d,0x54,0x72,0x6b, n>>>24&255, n>>>16&255, n>>>8&255, n&255, ...out];
+}
+function buildMidi(S, title, bpm){
+  const {bars, fifths, o}=S, T=q=>Math.round(q*PPQ);
+  const tempo=Math.round(60000000/Math.max(30, Math.min(300, +bpm||96)));
+  const meta=[{t:0, k:0, d:midiText(0x03, title||'Klaviernoten')}, {t:0, k:0, d:[0xff,0x51,3, tempo>>>16&255, tempo>>>8&255, tempo&255]},
+    {t:0, k:0, d:[0xff,0x59,2, (fifths||0)&255, 0]}];
+  const hands={rh:[], lh:[]}, last={};
+  let t=0, pts=null;
+  for(const bi of playOrder(bars)){
+    const bar=bars[bi], ts=bar.ts;
+    if(!pts || pts.num!==ts.num || pts.den!==ts.den){
+      const click=ts.den===8 && ts.num%3===0 && ts.num>3 ? 36 : Math.round(96/ts.den);
+      meta.push({t:T(t), k:0, d:[0xff,0x58,4, ts.num, Math.round(Math.log2(ts.den)), click, 8]}); pts=ts;
+    }
+    if(bar.label && (!o || o.sections!==false)) meta.push({t:T(t), k:0, d:midiText(0x06, bar.label)});
+    for(const h of ['rh','lh']) for(const ev of bar.hands[h]) for(const m of ev.midi){
+      const st=T(t+ev.on), en=Math.max(st+1, T(t+ev.on+ev.dur)), pv=last[h+m];
+      if(ev.tied.includes(m) && pv && pv.en===st){ pv.en=en; continue; }
+      const n={m:Math.max(0,Math.min(127,m)), st, en}; hands[h].push(n); last[h+m]=n;
+    }
+    t+=ts.num*4/ts.den;
+  }
+  const end=T(t);
+  const chunks=[midiTrack(meta, end)];
+  [['rh',0,'Rechte Hand'],['lh',1,'Linke Hand']].forEach(([h,ch,name])=>{
+    const evs=[{t:0, k:0, d:midiText(0x03, name)}, {t:0, k:0, d:[0xc0|ch, 0]}];
+    for(const n of hands[h]){ evs.push({t:n.st, k:2, d:[0x90|ch, n.m, 80]}, {t:n.en, k:1, d:[0x80|ch, n.m, 64]}); }
+    chunks.push(midiTrack(evs, end));
+  });
+  const head=[0x4d,0x54,0x68,0x64, 0,0,0,6, 0,1, 0,chunks.length, PPQ>>>8, PPQ&255];
+  const res=new Uint8Array(head.length+chunks.reduce((a,c)=>a+c.length,0));
+  let p=0; for(const c of [head, ...chunks]){ res.set(c, p); p+=c.length; }
+  return res;
+}
 /* ---------- Guitar Pro / MusicXML über alphaTab ---------- */
 function readGp(bytes, AT){
   AT=AT||alphaTab;
@@ -1477,7 +1530,7 @@ function updateTrackInfo(){
 /* ---------- Berechnen & Zeichnen ---------- */
 let timer=null;
 function schedule(){ clearTimeout(timer); timer=setTimeout(render, 350); }
-function setButtons(on){ ['btnPlay','btnPrint','btnXml','btnCopy'].forEach(id=>$(id).disabled=!on); }
+function setButtons(on){ ['btnPlay','btnPrint','btnXml','btnMidi','btnCopy'].forEach(id=>$(id).disabled=!on); }
 function render(){
   clearTimeout(timer);
   stopPlay();
@@ -1822,6 +1875,20 @@ $('btnXml').addEventListener('click',async()=>{
     setTimeout(()=>URL.revokeObjectURL(url),3000);
     setStatus(`${name} gespeichert. Öffnet sich in MuseScore, Sibelius, Finale oder Dorico.`);
   }catch(e){ showXml(xml); }
+});
+$('btnMidi').addEventListener('click',()=>{
+  if(!lastScore) return;
+  const name=fileBase()+'.mid';
+  if(framed){
+    const h=$('midiHint'); h.hidden=false; h.querySelector('a').focus();
+    setStatus('Downloads sind hier gesperrt: Die MIDI-Datei gibt es in der öffentlichen Version, der Link steht über den Noten.', true); return;
+  }
+  try{
+    const url=URL.createObjectURL(new Blob([buildMidi(lastScore, $('title').value.trim(), $('bpm').value)],{type:'audio/midi'}));
+    const a=document.createElement('a'); a.href=url; a.download=name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),3000);
+    setStatus(`${name} gespeichert: rechte Hand auf Kanal 1, linke auf Kanal 2. Öffnet sich am Keyboard, in GarageBand, Logic oder jeder DAW.`);
+  }catch(e){ console.error(e); setStatus('MIDI-Datei konnte nicht erstellt werden: '+(e && e.message || e), true); }
 });
 $('btnCopy').addEventListener('click',async()=>{
   if(!lastScore) return;
