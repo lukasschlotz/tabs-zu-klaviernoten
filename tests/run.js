@@ -286,5 +286,94 @@ E|-0---7b(9)r7-|`);
   eq(r2.bars[0].events.map(e => A.noteName(e.midi[0])), ['E1', 'C#2', 'H1'], 'Bend, dann Zurückziehen auf Bund 7');
 });
 
+/* ---------- Akkord-Sheets ---------- */
+test('Akkordsymbole werden zu Tönen', () => {
+  const c = t => { const x = A.chordTones(t); return x && [x.root, x.bass, x.third, x.fifth, x.ext]; };
+  eq(c('Am'), [9, 9, 3, 7, []]);
+  eq(c('Cmaj7'), [0, 0, 4, 7, [11]]);
+  eq(c('CM7'), [0, 0, 4, 7, [11]], 'großes M = Dur-Septime');
+  eq(c('G7'), [7, 7, 4, 7, [10]]);
+  eq(c('Dsus4'), [2, 2, 5, 7, []]);
+  eq(c('Bm7b5'), [11, 11, 3, 6, [10]]);
+  eq(c('C/E'), [0, 4, 4, 7, []], 'Slash-Akkord: Bass E');
+  eq(c('Cadd9'), [0, 0, 4, 7, [14]]);
+  eq(c('Cdim7'), [0, 0, 3, 6, [9]]);
+  eq(c('C6/9'), [0, 0, 4, 7, [9, 14]], '6/9 ist kein Slash-Akkord');
+  eq(c('E5'), [4, 4, null, 7, []], 'Powerchord');
+  eq(c('Hm'), [11, 11, 3, 7, []], 'deutsches H');
+  eq(c('Xyz'), null);
+});
+
+test('Griffe rechts mit kurzen Wegen', () => {
+  let prev = null;
+  const v = ['Am', 'F', 'C', 'G'].map(ch => { prev = A.voiceChord(A.chordTones(ch), prev, 4); return prev.map(A.noteName).join(' '); });
+  eq(v, ['C4 E4 A4', 'C4 F4 A4', 'C4 E4 G4', 'H3 D4 G4']);
+});
+
+const G = { len: 1, pattern: 'beats', shift: 0, octave: 0, role: 'auto', maxN: 4 };
+const sheetBars = (txt, g = {}, o = O) => A.chordBars(A.parseChordSheet(txt), o, Object.assign({}, G, g));
+const byHand = (b, h) => b.events.filter(e => e.hand === h).map(ev).join(' ');
+
+test('Ultimate-Guitar-Sheet: Abschnitte, Akkorde über dem Text, (x2)', () => {
+  const r = sheetBars(`[Intro]
+Am  F  C  G  (x2)
+
+[Verse 1]
+Am                F
+I walked along the river
+C                    G
+nothing left to say`);
+  eq(r.bars.length, 8);
+  eq(r.bars.map(b => b.chords.map(c => c.text).join()), ['Am', 'F', 'C', 'G', 'Am', 'F', 'C', 'G']);
+  eq([r.bars[0].label, r.bars[4].label], ['Intro', 'Verse 1']);
+  eq([r.bars[0].repStart, r.bars[3].repEnd, r.bars[3].times], [true, true, 2]);
+  eq(byHand(r.bars[0], 'rh'), '0:C4+E4+A4/1 1:C4+E4+A4/1 2:C4+E4+A4/1 3:C4+E4+A4/1', 'Viertel-Griffe');
+  eq(byHand(r.bars[0], 'lh'), '0:A2/2 2:E3/2', 'Bass auf 1, Quinte auf 3');
+});
+
+test('Taktschreibweise mit % und zwei Akkorden im Takt', () => {
+  const r = sheetBars('| Am . . . | F . . . | C . G . | % |', { pattern: 'hold' });
+  eq(r.bars.map(b => b.chords.map(c => c.on + c.text).join()), ['0Am', '0F', '0C,2G', '0C,2G']);
+  eq(byHand(r.bars[0], 'lh'), '0:A2+A3/4', 'liegender Bass mit Oktave');
+});
+
+test('Schlag-Striche und „Intro:“ vor den Akkorden', () => {
+  const r = sheetBars('Intro: Am / / / F / / / C / G /', { pattern: 'eighths' });
+  eq(r.bars.length, 3);
+  eq(r.bars[0].label, 'Intro');
+  eq(r.bars[2].chords.map(c => c.on + c.text), ['0C', '2G']);
+  eq(r.bars[0].events.filter(e => e.hand === 'rh').length, 8, 'Achtel rechts');
+});
+
+test('Capo verschiebt Klang und Akkordnamen', () => {
+  const r = sheetBars('Am   C   G/B', { shift: 2, pattern: 'arp' });
+  eq(r.bars.map(b => b.chords[0].text), ['Bm', 'D', 'A/C#']);
+  eq(byHand(r.bars[0], 'lh').split(' ').slice(0, 4).join(' '), '0:H2/0.5 0.5:F#3/0.5 1:H3/0.5 1.5:F#3/0.5', 'gebrochener Bass');
+});
+
+test('Walzer im 3/4', () => {
+  const o3 = Object.assign({}, O, { ts: { num: 3, den: 4 }, B: 3 });
+  const r = sheetBars('C  G7  C', {}, o3);
+  eq(byHand(r.bars[0], 'lh'), '0:C3/1');
+  eq(byHand(r.bars[0], 'rh'), '1:C4+E4+G4/1 2:C4+E4+G4/1');
+});
+
+test('Akkord-Spur im Klaviersatz: Bass links, Griffe rechts, auch unter der Teilung', () => {
+  const r = sheetBars('Am  F', { pattern: 'hold' });
+  const m = A.mergeTracks([{ bars: r.bars, role: 'auto', offset: 0 }], Object.assign({}, O, { split: 72 }));
+  eq(hand(m.bars[0].hands.rh), '0:C4+E4+A4/4');
+  eq(hand(m.bars[0].hands.lh), '0:A2+A3/4');
+});
+
+test('Liedtext wird nicht als Akkord gelesen', () => {
+  const sh = A.parseChordSheet(`Capo 3
+[Chorus]
+C           Am
+Be a hero, I said
+G
+And so it goes`);
+  eq(sh.count, 3);
+});
+
 console.log(`\n${passed} bestanden, ${failed} fehlgeschlagen`);
 process.exit(failed ? 1 : 0);
