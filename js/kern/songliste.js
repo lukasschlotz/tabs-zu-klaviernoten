@@ -4,9 +4,9 @@ import { BAR_RHYTHMS } from './rhythmus.js';
 /* ---------- Songliste und Sicherungsdatei ---------- */
 // Ein Song ist ein Zustand {s:Einstellungen, t:Spuren}, dieselbe Form wie der frühere Einzelstand tabklavier.v1.
 export const BACKUP_APP='tabs-zu-klaviernoten';
-export const TRACK_KINDS=['text','chords','gp','pdf'];
+export const TRACK_KINDS=['text','chords','gp','pdf','notes'];
 export const STATE_TYPES={kind:'string', name:'string', text:'string', pattern:'string', chordLen:'string', tuningSel:'string', custom:'string', role:'string',
-  file:'string', fileId:'string', capo:'number', octave:'number', offset:'number', part:'number', capoAuto:'boolean', roleTouched:'boolean', active:'boolean', example:'boolean'};
+  file:'string', fileId:'string', notes:'string', hint:'string', capo:'number', octave:'number', offset:'number', part:'number', capoAuto:'boolean', roleTouched:'boolean', active:'boolean', example:'boolean', draft:'boolean'};
 export const STATE_SKIP=['id','parsedFor','info','warn','missing'];   // Laufzeitwerte, nie aus Speicher oder Datei übernehmen
 export const plainVal=v=>typeof v==='string' || typeof v==='boolean' || (typeof v==='number' && isFinite(v));
 /* Gespeicherten oder geladenen Zustand prüfen: nur einfache Werte, bekannte Felder mit passendem Typ. null, wenn unbrauchbar. */

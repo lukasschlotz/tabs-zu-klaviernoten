@@ -4,1816 +4,408 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Tabs zu Klaviernoten</title>
-<meta name="claude:search" content="Ein Konverter, der Gitarren- und Bass-Tabulaturen in Klaviernoten für zwei Hände umwandelt. Man fügt Text-Tabs ein, wie man sie von Tab-Webseiten kopiert, oder lädt Guitar-Pro-Dateien und Tab-PDFs; die Seite setzt daraus Violin- und Bassschlüssel, spielt das Ergebnis vor und gibt MusicXML für MuseScore aus. Dunkle Arbeitsfläche mit weißem Notenblatt, ähnlich einem Notensatzprogramm.">
-<meta name="description" content="Gitarren- und Bass-Tabs, etwa von Ultimate Guitar, sowie Guitar-Pro-Dateien, Tab-PDFs und Akkord-Sheets in Klaviernoten für zwei Hände umwandeln. Läuft komplett im Browser, nichts wird hochgeladen.">
+<meta name="claude:search" content="Ein Konverter, der Tab-PDFs, Guitar-Pro-Dateien, Akkord-Sheets und MP3s in Klaviernoten für zwei Hände umwandelt. Drei Schritte: Song, Spuren, Noten. Die Seite setzt Violin- und Bassschlüssel, spielt das Ergebnis vor, hat einen Probenmodus fürs iPad und gibt MIDI und MusicXML aus. Dunkle Oberfläche mit weißem Notenblatt.">
+<meta name="description" content="Tab-PDFs von Ultimate Guitar, Guitar-Pro-Dateien, Akkord-Sheets und MP3s in Klaviernoten für zwei Hände umwandeln. Läuft komplett im Browser, nichts wird hochgeladen.">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Tabs zu Klaviernoten">
-<meta property="og:description" content="Gitarren-Tabs in Klaviernoten für zwei Hände umwandeln, mit Vorspielen, Drucken und MusicXML für MuseScore.">
+<meta property="og:description" content="Aus Tab-PDF, Guitar Pro, Akkord-Sheet oder MP3 werden Klaviernoten für zwei Hände, mit Vorspielen, Probenmodus, Drucken, MIDI und MusicXML.">
 <meta name="theme-color" content="#151518">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <meta name="apple-mobile-web-app-title" content="Klaviernoten">
-<style>
-@font-face{font-family:Archivo;font-style:normal;font-weight:400;font-display:swap;src:url(fonts/archivo-latin-400-normal.woff2) format("woff2")}
-@font-face{font-family:Archivo;font-style:normal;font-weight:600;font-display:swap;src:url(fonts/archivo-latin-600-normal.woff2) format("woff2")}
-@font-face{font-family:Archivo;font-style:normal;font-weight:800;font-display:swap;src:url(fonts/archivo-latin-800-normal.woff2) format("woff2")}
-@font-face{font-family:"JetBrains Mono";font-style:normal;font-weight:400;font-display:swap;src:url(fonts/jetbrains-mono-latin-400-normal.woff2) format("woff2")}
-@font-face{font-family:"JetBrains Mono";font-style:normal;font-weight:600;font-display:swap;src:url(fonts/jetbrains-mono-latin-600-normal.woff2) format("woff2")}
-:root{color-scheme:dark;--bg:#151518;--panel:#202026;--field:#121215;--line:#36363e;--ink:#f2f0ea;--mute:#aeaca5;--acc:#ff5b2e;--acc-ink:#1d0c05;--warn:#ffb39c}
-*{box-sizing:border-box;min-width:0}
-html{-webkit-text-size-adjust:100%}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Archivo,system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
-header,.work,.help,.foot{max-width:1240px;margin:0 auto;padding-left:max(16px,3vw);padding-right:max(16px,3vw)}
-header{padding-top:28px;padding-bottom:4px}
-h1{font-size:clamp(32px,4.2vw,46px);line-height:1.05;margin:0 0 8px;font-weight:800;letter-spacing:-.015em}
-header p{margin:0;color:var(--mute);max-width:70ch}
-.work{display:grid;grid-template-columns:minmax(0,1fr);gap:20px;padding-top:18px;padding-bottom:36px}
-@media(min-width:1040px){.work{grid-template-columns:minmax(0,420px) minmax(0,1fr);align-items:start}}
-.side{display:grid;gap:14px}
-.add{display:flex;flex-wrap:wrap;gap:8px}
-#drop{border:1.5px dashed #4b4b55;border-radius:12px;padding:12px 14px;color:var(--mute);font-size:14px;text-align:center}
-#drop.hover{border-color:var(--acc);color:var(--ink)}
-button{font:inherit;font-weight:600;min-height:44px;padding:0 16px;border-radius:9px;border:1px solid var(--line);background:#2a2a31;color:var(--ink);cursor:pointer}
-button:hover{background:#34343c}
-button.pri{background:var(--acc);border-color:var(--acc);color:var(--acc-ink)}
-button.pri:hover{background:#ff7552}
-button:disabled{opacity:.4;cursor:default}
-button.ic{min-width:44px;padding:0;font-size:14px}
-button.del{color:var(--warn)}
-:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
-input,select,textarea{font:inherit;font-size:16px;color:var(--ink);background:var(--field);border:1px solid var(--line);border-radius:8px}
-input,select{min-height:44px;padding:0 10px;width:100%}
-input[type=checkbox]{width:22px;min-height:22px;margin:0;accent-color:var(--acc)}
-label{display:grid;gap:4px;font-size:13px;color:var(--mute);align-content:start}
-label.chk{display:flex;align-items:center;gap:8px;color:var(--ink);font-size:15px;min-height:44px;align-self:end}
-.trk{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;display:grid;gap:10px}
-.trk.off{opacity:.55}
-.trk .head{display:flex;gap:6px;align-items:center}
-.trk .num{flex:none;width:30px;height:30px;border-radius:50%;background:var(--acc);color:var(--acc-ink);display:grid;place-items:center;font-weight:800;font-size:15px}
-.trk .head input{flex:1;font-weight:600}
-.trk textarea{width:100%;height:250px;padding:10px;font:13.5px/1.35 "JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;white-space:pre;overflow:auto;background:#0c0c0e;color:#ecebe5;resize:vertical;tab-size:4;font-variant-ligatures:none;font-feature-settings:"liga" 0,"calt" 0}
-@media(max-width:600px){.trk textarea{font-size:16px}}
-.trk .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-@media(max-width:430px){.trk .grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
-.info{margin:0;font-size:13px;color:var(--mute)}
-.info .w{color:var(--warn);display:block}
-.src{margin:0;font-size:14px;color:var(--mute)}
-.empty{margin:0;color:var(--mute)}
-details.opts{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:0 12px}
-details.opts summary{cursor:pointer;font-weight:600;min-height:48px;display:flex;align-items:center}
-.ogrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding-bottom:12px}
-.songs summary .cur{color:var(--mute);font-weight:400;margin-left:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.slist{display:grid;gap:4px;max-height:236px;overflow:auto;margin-bottom:10px}
-.slist .song{display:flex;justify-content:space-between;align-items:center;gap:12px;text-align:left;font-weight:400;background:var(--field)}
-.slist .song[aria-current=true]{border-color:var(--acc);font-weight:600}
-.slist .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.slist .when{flex:none;color:var(--mute);font-size:13px;font-weight:400}
-.srow{display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin-bottom:10px}
-.srow[hidden]{display:none}
-.srow p,.srow label{flex:1 1 100%;margin:0}
-.songs .info{padding-bottom:12px}
-#pmHint{margin:-2px 0 12px}
-@media(min-width:600px){details.ueben .ogrid{grid-template-columns:repeat(4,minmax(0,1fr))}}
-details.ueben .spd{grid-column:1/-1}
-details.ueben output{color:var(--ink);font-weight:600}
-details.ueben input[type=range]{padding:0;border:0;background:none;accent-color:var(--acc)}
-#status{margin:0;font-size:14px;color:var(--mute);min-height:1.5em}
-#status.err{color:var(--warn)}
-.main{display:grid;gap:12px}
-.tools{display:flex;flex-wrap:wrap;gap:8px;align-items:end}
-.tools .t{flex:1 1 100%}
-.tools .bpm{width:92px;flex:none}
-.hint{font-size:13px;color:var(--mute);margin:0}
-.paper{background:#fff;color:#111;border-radius:10px;padding:clamp(10px,2vw,26px);box-shadow:0 18px 50px rgba(0,0,0,.5);min-height:420px}
-#score h2{font:600 26px/1.2 Georgia,"Times New Roman",serif;text-align:center;margin:4px 0 2px;color:#111}
-#score .sub{text-align:center;color:#666;font-size:13px;margin-bottom:6px}
-#score .sys{position:relative}
-#score .sys svg{display:block;max-width:100%;height:auto}
-#score .hl{position:absolute;background:rgba(255,91,46,.2);border-radius:4px;pointer-events:none;display:none}
-#score .ph{color:#777;text-align:center;margin:80px 0}
-/* Probenmodus: Noten bildschirmfüllend, seitenweise aus ganzen Notenzeilen (nur Bildschirm, Druck bleibt unverändert) */
-.rbar,.rtoast{display:none}
-@media screen{
-  body.probe{overflow:hidden}
-  body.probe #score .rtap,body.probe #score .rmark,body.probe #barMenu,body.probe #ueben,body.probe #shareBox,body.probe #midiHint{display:none!important}
-  body.probe header,body.probe .side,body.probe .tools,body.probe .help,body.probe .foot,body.probe #xmlbox,body.probe .hint{display:none!important}
-  body.probe .paper{position:fixed;z-index:50;top:52px;left:0;right:0;bottom:0;min-height:0;margin:0;padding:0 max(12px,2vw);border-radius:0;box-shadow:none;overflow:hidden;outline:none;touch-action:none;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
-  body.probe #score{position:relative;width:calc(100% / var(--rz,1));transform-origin:0 0;transform:scale(var(--rz,1)) translateY(calc(var(--ry,0) * -1px));clip-path:inset(0 0 var(--rcut,0px) 0)}
-  body.probe .rbar{display:flex;position:fixed;z-index:51;top:0;left:0;right:0;height:52px;align-items:center;gap:6px;padding:0 6px 0 14px;background:var(--bg);color:var(--ink);border-bottom:1px solid var(--line);font-size:15px}
-  .rbar .rpg{font-weight:600;white-space:nowrap}
-  .rbar .rti{flex:1;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-left:6px}
-  .rbar .rzl{min-width:3.6em;text-align:center;font-size:14px;color:var(--mute);white-space:nowrap}
-  .rbar .ic{font-size:20px}
-  body.probe .rtoast{display:block;position:fixed;z-index:52;left:50%;bottom:18px;transform:translateX(-50%);width:max-content;max-width:min(92vw,560px);padding:10px 16px;border-radius:10px;background:rgba(21,21,24,.92);color:var(--ink);font-size:15px;text-align:center;pointer-events:none;opacity:0;transition:opacity .3s}
-  body.probe .rtoast.show{opacity:1}
-}
-@media (prefers-reduced-motion:reduce){.rtoast{transition:none!important}}
-#xmlbox{width:100%;height:120px;font:12px "JetBrains Mono",monospace;display:none;padding:8px}
-#score{position:relative}
-#score .rtap{position:absolute;min-height:0;padding:0;border:0;border-radius:6px;background:transparent;color:inherit;cursor:pointer}
-@media(hover:hover){#score .rtap:hover{background:rgba(255,91,46,.07)}}
-#score .rtap.on{box-shadow:inset 0 0 0 2px var(--acc);background:rgba(255,91,46,.07)}
-#score .rmark{position:absolute;left:6px;bottom:-6px;font:600 11px/1 Archivo,system-ui,sans-serif;color:#a8320d;background:#fff1ec;border:1px solid #ffc4b1;border-radius:999px;padding:3px 7px;white-space:nowrap;pointer-events:none}
-#barMenu{position:absolute;z-index:5;width:min(340px,100%);background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:8px 12px 12px;box-shadow:0 14px 40px rgba(0,0,0,.45);font-size:14px;line-height:1.4}
-#barMenu .bmh{display:flex;align-items:center;justify-content:space-between;gap:8px;font-weight:600}
-#barMenu .bmt{margin:8px 0 4px;color:var(--mute);font-size:13px}
-#barMenu .bmg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:4px}
-#barMenu .bmg button{padding:0 4px;font-size:14px}
-#barMenu .bmg button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:var(--acc-ink)}
-#barMenu .bmn{margin:8px 0 0;color:var(--mute);font-size:13px}
-.hint button.lnk{min-height:0;padding:2px 0;border:0;background:none;color:var(--ink);font:inherit;font-weight:600;text-decoration:underline;text-underline-offset:3px}
-.hint button.lnk:hover{color:var(--acc)}
-#shareBox{font:13px "JetBrains Mono",monospace}
-@media print{#shareBox{display:none!important}}
-.help{padding-top:8px;padding-bottom:48px;display:grid;gap:24px;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr))}
-.help h2{font-size:22px;line-height:1.2;margin:0 0 8px;font-weight:800}
-.help ol,.help ul{margin:0;padding-left:1.2em;color:#dddbd4}
-.help li{margin:0 0 6px}
-.help code{font-family:"JetBrains Mono",monospace;font-size:14px;background:#26262c;padding:1px 5px;border-radius:4px}
-.foot{display:flex;flex-wrap:wrap;gap:8px 24px;padding-top:20px;padding-bottom:32px;border-top:1px solid var(--line);color:var(--mute);font-size:14px}
-.foot span{margin-right:auto}
-.foot a,.hint a{color:var(--ink);text-underline-offset:3px}
-.foot a:hover,.hint a:hover{color:var(--acc)}
-@page{size:A4 portrait;margin:12mm}
-@media print{
-  html,body{background:#fff;color:#000}
-  header,.side,.tools,.help,.foot,#xmlbox,.hint{display:none!important}
-  .work,.main{display:block;padding:0;margin:0;max-width:none}
-  .paper{box-shadow:none;padding:0;border-radius:0;min-height:0}
-  #score h2{font-size:20pt}
-  #score .sys{break-inside:avoid;page-break-inside:avoid;margin:0 0 3mm}
-  #score .sys svg{width:100%!important;height:auto!important}
-  #score .hl{display:none!important}
-}
-@media print{#score .rtap,#barMenu{display:none!important}}
-</style>
+<link rel="stylesheet" href="css/app.css">
 </head>
 <body>
-<header>
-  <h1>Tabs zu Klaviernoten</h1>
-  <p>Gitarren- oder Bass-Tab einfügen, etwa von Ultimate Guitar, und daraus Noten für zwei Hände machen. Guitar-Pro-Dateien und Tab-PDFs gehen auch, aus reinen Akkord-Sheets wird eine Klavierbegleitung. Alles läuft im Browser, nichts wird hochgeladen.</p>
-</header>
+<div id="app">
 
-<main class="work">
-  <section class="side" aria-label="Eingabe">
-    <details class="opts songs" id="songBox">
-      <summary>Songs<span class="cur" id="songCur"></span></summary>
-      <div class="slist" id="songList" aria-label="Gespeicherte Songs"></div>
-      <div class="srow">
-        <button type="button" id="songNew">+ Neuer Song</button>
-        <button type="button" id="songRen">Umbenennen</button>
-        <button type="button" class="del" id="songDel">Löschen</button>
+<!-- ============ Songliste (Start) ============ -->
+<section class="screen" id="s-liste" aria-labelledby="h-liste" hidden>
+  <header class="top wrap">
+    <svg class="logo" width="36" height="36" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#202026"/><path d="M38 12v28.5" stroke="#ff5b2e" stroke-width="5" stroke-linecap="round"/><path d="M38 12c2 7 12 9 12 18" fill="none" stroke="#ff5b2e" stroke-width="5" stroke-linecap="round"/><ellipse cx="30" cy="44" rx="10" ry="7.5" transform="rotate(-22 30 44)" fill="#ff5b2e"/></svg>
+    <span class="brand">Tabs zu Klaviernoten</span>
+    <a class="btn" href="#hilfe" data-go="hilfe">Hilfe</a>
+  </header>
+  <main class="wrap stack">
+    <div class="lead-row">
+      <div class="lead">
+        <h1 id="h-liste">Deine Songs</h1>
+        <p>Aus Tab-PDF, Guitar-Pro-Datei, MP3 oder Akkord-Sheet werden Klaviernoten für zwei Hände.</p>
       </div>
-      <div class="srow" id="songAsk" hidden></div>
-      <div class="srow">
-        <button type="button" id="songSave">Sichern als Datei</button>
-        <button type="button" id="songLoad">Laden aus Datei</button>
+      <div class="row">
+        <button type="button" class="pri big" id="songNew"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Neuer Song</button>
+        <button type="button" class="big" id="songLoad">Song-Datei öffnen</button>
         <input id="songFile" type="file" hidden accept=".json,application/json">
       </div>
-      <p class="info" id="songInfo"></p>
-    </details>
-    <div class="add">
-      <button class="pri" id="addText">+ Text-Tab einfügen</button>
-      <button id="addChords">+ Akkorde einfügen</button>
-      <button id="addFile">Datei laden</button>
-      <input id="file" type="file" multiple hidden accept=".txt,.pdf,.gp,.gp3,.gp4,.gp5,.gpx,.gp7,.musicxml,.xml,text/plain,application/pdf">
     </div>
-    <div id="drop">Guitar Pro (.gp, .gp5, .gpx …), Tab-PDF oder .txt hierher ziehen</div>
-    <div id="tracks"></div>
-    <details class="opts" open>
-      <summary>Notensatz und Rhythmus</summary>
-      <div class="ogrid">
-        <label>Taktart
-          <select id="time"><option value="auto">Automatisch (4/4, Guitar Pro: aus Datei)</option><option>4/4</option><option>3/4</option><option>2/4</option><option>6/8</option><option>12/8</option><option>5/4</option><option>7/8</option></select>
-        </label>
-        <label>Rhythmus bei Text-Tabs
-          <select id="rhythm"><option value="auto">Aus Abständen, automatisch</option><option value="8">Achtel-Raster</option><option value="16">Sechzehntel-Raster</option><option value="3">Triolen / Shuffle</option><option value="even">Gleichmäßig verteilen</option></select>
-        </label>
-        <label>Tonart
-          <select id="key">
-            <option value="auto">Automatisch erkennen</option>
-            <option value="0">C-Dur / a-Moll</option><option value="1">G-Dur / e-Moll</option><option value="2">D-Dur / h-Moll</option>
-            <option value="3">A-Dur / fis-Moll</option><option value="4">E-Dur / cis-Moll</option><option value="5">H-Dur / gis-Moll</option>
-            <option value="6">Fis-Dur / dis-Moll</option><option value="-1">F-Dur / d-Moll</option><option value="-2">B-Dur / g-Moll</option>
-            <option value="-3">Es-Dur / c-Moll</option><option value="-4">As-Dur / f-Moll</option><option value="-5">Des-Dur / b-Moll</option>
-          </select>
-        </label>
-        <label>Transponieren
-          <select id="transpose">
-            <option value="-6">−6 Halbtöne</option><option value="-5">−5</option><option value="-4">−4</option><option value="-3">−3</option><option value="-2">−2</option><option value="-1">−1</option>
-            <option value="0" selected>Nicht transponieren</option>
-            <option value="1">+1</option><option value="2">+2</option><option value="3">+3</option><option value="4">+4</option><option value="5">+5</option><option value="6">+6 Halbtöne</option>
-          </select>
-        </label>
-        <label>Teilung rechte/linke Hand
-          <select id="split">
-            <option value="60">Ab c′ (C4) rechts</option><option value="55">Ab g (G3) rechts</option><option value="64">Ab e′ (E4) rechts</option>
-            <option value="0">Alles rechte Hand</option><option value="200">Alles linke Hand</option>
-          </select>
-        </label>
-        <label>Takte pro Zeile
-          <select id="perLine"><option value="auto">Automatisch</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select>
-        </label>
-        <label>Max. Töne pro Hand
-          <select id="maxNotes"><option value="2">2</option><option value="3">3</option><option value="4" selected>4</option><option value="5">5</option><option value="99">Unbegrenzt</option></select>
-        </label>
-        <label>Max. Griffweite
-          <select id="maxSpan"><option value="12" selected>Oktave</option><option value="14">None</option><option value="16">Dezime</option><option value="99">Unbegrenzt</option></select>
-        </label>
-        <label>Wiederholungen (x2, x4 …)
-          <select id="repeats"><option value="signs">Als Wiederholungszeichen</option><option value="expand">Ausschreiben</option></select>
-        </label>
-        <label>Akkordnamen über den Noten
-          <select id="chords"><option value="1">Anzeigen</option><option value="0">Ausblenden</option></select>
-        </label>
-        <label>Abschnitte (Intro, Chorus …)
-          <select id="sections"><option value="1">Anzeigen</option><option value="0">Ausblenden</option></select>
-        </label>
-        <label>Tabs ohne Taktstriche
-          <select id="cpb"><option value="0">Takt automatisch schätzen</option><option value="8">8 Zeichen = 1 Takt</option><option value="12">12 Zeichen = 1 Takt</option><option value="16">16 Zeichen = 1 Takt</option><option value="24">24 Zeichen = 1 Takt</option><option value="32">32 Zeichen = 1 Takt</option></select>
-        </label>
-      </div>
-    </details>
-    <details class="opts" id="pmBox" open>
-      <summary>Klavier-Modus</summary>
-      <div class="ogrid">
-        <label>Klavier-Modus
-          <select id="pm"><option value="0">Aus</option><option value="1">An</option></select>
-        </label>
-        <label class="pmx">Pedal
-          <select id="pmPedal"><option value="chord">Bei Akkordwechsel</option><option value="bar">Je Takt</option><option value="off">Kein Pedal</option></select>
-        </label>
-        <label class="pmx">Linke Hand
-          <select id="pmLh"><option value="root">Liegender Grundton</option><option value="octave">Liegende Oktave</option><option value="off">Wie gespielt</option></select>
-        </label>
-        <label class="pmx">Rechte Hand
-          <select id="pmBlock"><option value="0">Wie gespielt</option><option value="1">Arpeggios als Griff</option></select>
-        </label>
-      </div>
-      <p class="info" id="pmHint">Gitarren-Arpeggios klingen auf dem Klavier ohne Pedal dünn und zerhackt. Der Klavier-Modus setzt Pedal, lässt links den Bass liegen und fasst auf Wunsch rechts gebrochene Akkorde zu Griffen zusammen.</p>
-    </details>
-    <p id="status" role="status"></p>
-  </section>
-
-  <section class="main" aria-label="Klaviernoten">
-    <div class="tools">
-      <label class="t">Titel<input id="title" type="text" placeholder="Songtitel" autocomplete="off"></label>
-      <label class="bpm">Tempo<input id="bpm" type="number" min="30" max="300" value="96" inputmode="numeric"></label>
-      <button class="pri" id="btnPlay" disabled>▶ Anhören</button>
-      <button id="btnProbe" disabled>Probenmodus</button>
-      <button id="btnPrint" disabled>Drucken / PDF</button>
-      <button id="btnXml" disabled>MusicXML</button>
-      <button id="btnCopy" disabled>MusicXML kopieren</button>
-      <button id="btnMidi" disabled>MIDI</button>
-      <button id="btnShare" title="Text-Tabs und Akkorde samt Einstellungen als Link weitergeben">Link teilen</button>
-    </div>
-    <input id="shareBox" type="text" readonly hidden aria-label="Link zum Teilen">
-    <details class="opts ueben" id="ueben">
-      <summary>Üben: Tempo, Einzähler, Schleife, Hände</summary>
-      <div class="ogrid">
-        <label class="spd"><span>Übe-Tempo: <output id="speedOut" for="speed">100 %</output></span><input id="speed" type="range" min="40" max="200" step="5" value="100"></label>
-        <label>Abschnitt
-          <select id="section"><option value="">Ganzes Stück</option></select>
-        </label>
-        <label>Von Takt<input id="from" type="number" min="1" inputmode="numeric" placeholder="Anfang"></label>
-        <label>Bis Takt<input id="to" type="number" min="1" inputmode="numeric" placeholder="Ende"></label>
-        <label class="chk"><input id="loop" type="checkbox"> In Schleife</label>
-        <label>Einzähler
-          <select id="countIn"><option value="0">Aus</option><option value="1">1 Takt</option><option value="2">2 Takte</option></select>
-        </label>
-        <label>Hände
-          <select id="hands"><option value="both">Beide Hände</option><option value="rh">Nur rechte Hand</option><option value="lh">Nur linke Hand</option></select>
-        </label>
-        <label>Klang
-          <select id="sound"><option value="piano">Klavier</option><option value="synth">Einfacher Synthesizer</option></select>
-        </label>
-      </div>
-    </details>
-    <p class="hint" id="frameHint" hidden>In dieser eingebetteten Ansicht sperrt der Browser Drucken und Downloads. Drucken und Herunterladen klappen in der <a href="https://lukasschlotz.github.io/tabs-zu-klaviernoten/" target="_blank" rel="noopener">öffentlichen Version</a>; hier geht „MusicXML kopieren“ und dann in MuseScore öffnen.</p>
-    <p class="hint" id="midiHint" hidden>MIDI-Dateien kann der Browser in dieser eingebetteten Ansicht nicht speichern. In der <a href="https://lukasschlotz.github.io/tabs-zu-klaviernoten/" target="_blank" rel="noopener">öffentlichen Version</a> auf „MIDI“ tippen, dann landet die Datei im Download-Ordner.</p>
-    <textarea id="xmlbox" readonly aria-label="MusicXML-Text"></textarea>
-    <p class="hint" id="barHint" hidden></p>
-    <div class="paper"><div id="score"><p class="ph">Hier erscheinen die Klaviernoten.</p></div></div>
-  </section>
-</main>
-
-<section class="help" aria-label="Hilfe">
-  <div>
-    <h2>So geht’s mit Ultimate Guitar</h2>
-    <ol>
-      <li>Den Tab öffnen, den Tab-Text markieren und kopieren, am besten mit den Zeilen wie <code>[Intro]</code> und den Akkorden darüber.</li>
-      <li>Hier mit „+ Text-Tab einfügen“ in eine Spur einfügen. Pro Gitarre eine Spur; mehrere Spuren werden nach Priorität zu einem Klaviersatz zusammengeführt.</li>
-      <li>Stimmung und Capo prüfen. Sie stehen bei Ultimate Guitar über dem Tab („Tuning“, „Capo“). Fehlen sie im kopierten Text, hier in der Spur einstellen.</li>
-      <li>Mit „Anhören“ prüfen, ob der Rhythmus stimmt. Gibt es den Song als Guitar-Pro-Tab, die Datei laden: Dann ist der Rhythmus exakt.</li>
-    </ol>
-  </div>
-  <div>
-    <h2>Was erkannt wird</h2>
-    <ul>
-      <li>Saitenzeilen wie <code>e|--3--|</code>, auch mit Drop-D-, Eb- oder 7-Saiter-Namen, Bass-Tabs mit 4 oder 5 Saiten</li>
-      <li>Zweistellige Bünde, <code>h p / \ b ~</code>, <code>&lt;12&gt;</code> als Flageolett, <code>(5)</code> als gebundener Ton; <code>x</code> (gedämpft) wird ausgelassen</li>
-      <li><code>x2</code>, <code>x4</code> und <code>|: :|</code> als Wiederholung, <code>[Intro]</code>, <code>[Chorus]</code> als Abschnitt, Akkordnamen über dem Tab</li>
-      <li>„Tuning: Eb Ab Db Gb Bb Eb“, „Drop D“, „Capo 2“ im kopierten Text</li>
-      <li>Akkord-Sheets: Akkordzeilen über dem Liedtext, <code>| Am | F G |</code> oder <code>Am / / /</code> (ein Strich je Schlag). Daraus wird eine Begleitung: Griffe rechts mit kurzen Wegen, Bass links</li>
-    </ul>
-  </div>
-  <div>
-    <h2>Songs speichern</h2>
-    <ul>
-      <li>Alles wird automatisch in diesem Browser gespeichert, jeder Song für sich. Oben unter „Songs“ zwischen Songs wechseln, neue anlegen, umbenennen oder löschen. Der Songname ist der Titel über den Noten.</li>
-      <li>Guitar-Pro-Dateien und Tab-PDFs bis 600 KB werden mitgespeichert. Größere Dateien nach einem Songwechsel neu laden; die Einstellungen der Spur bleiben erhalten.</li>
-      <li>„Sichern als Datei“ legt alle Songs in einer .json-Datei ab, als Sicherung oder um sie auf ein anderes Gerät zu bringen. „Laden aus Datei“ liest sie wieder ein; vorhandene Songs werden nur durch neuere Fassungen ersetzt.</li>
-      <li>Jedes Gerät und jeder Browser hat eine eigene Songliste, auf dem iPad auch die App auf dem Home-Bildschirm. Safari kann die gespeicherten Daten einer Seite löschen, die man sieben Tage lang nicht geöffnet hat; bei der App auf dem Home-Bildschirm passiert das nicht. Wichtige Songs deshalb ab und zu als Datei sichern.</li>
-    </ul>
-  </div>
-  <div>
-    <h2>Gut zu wissen</h2>
-    <ul>
-      <li>Text-Tabs enthalten keinen Rhythmus. Er wird aus den Abständen zwischen den Ziffern geschätzt; bei schief getippten Tabs lohnt das Achtel- oder Sechzehntel-Raster.</li>
-      <li>Nur einzelne Takte falsch? Den Takt im Notenbild antippen, auch auf dem iPad, und nur dort „Automatisch“, „Gleichmäßig“, „Achtel“, „Sechzehntel“ oder „Triolen“ wählen. Das gilt für diesen Takt dieser Spur, auch in Wiederholungen, bleibt im Browser gespeichert und lässt sich zurücksetzen. Geht bei Text-Tabs und Tab-PDFs; Markierung und Menü erscheinen nicht im Druck.</li>
-      <li>Klingende Tonhöhe: Gitarrennoten stehen eine Oktave tiefer, als Gitarristen sie lesen. Mit „Oktave“ pro Spur lässt sich das ändern.</li>
-      <li>Priorität 1 bestimmt in jeder Hand den Rhythmus; weitere Spuren ergänzen nur gleichzeitige Töne oder füllen Pausen.</li>
-      <li>Eingescannte PDFs (Fotos) können nicht umgerechnet werden.</li>
-      <li>„MIDI“ speichert den Klaviersatz als MIDI-Datei fürs Keyboard (z. B. per USB-Stick) oder für GarageBand, Logic und Co.: rechte Hand auf Kanal 1, linke auf Kanal 2, mit Tempo, Taktart und Tonart, Wiederholungen ausgeschrieben. Das Tempo kommt aus dem Feld „Tempo“, bei Guitar Pro aus der Datei.</li>
-      <li>Akkord-Sheets haben keinen Rhythmus: Jeder Akkord gilt erst einmal einen Takt. Unter „Akkorddauer“ lässt sich das auf einen halben oder zwei Takte ändern; Capo und Stimmung (z. B. Halbton tiefer) werden eingerechnet.</li>
-      <li>Shuffle oder Triolen im Text-Tab: Rhythmus auf „Triolen / Shuffle“ stellen. Guitar-Pro-Dateien bringen Triolen selbst mit.</li>
-      <li>Auf iPad oder Handy über „Teilen“ → „Zum Home-Bildschirm“ als App ablegen. Nach dem ersten Öffnen klappt sie auch ohne Internet, etwa im Proberaum.</li>
-      <li>„Link teilen“ packt Text-Tabs und Akkorde samt Einstellungen in einen Link, etwa für die Band-Gruppe. Der Inhalt steckt im Link selbst (hinter dem <code>#</code>) und wird nirgends hochgeladen. Guitar-Pro-Dateien und PDFs passen nicht hinein, die bitte als Datei schicken. Wer den Link öffnet, bekommt den Song als neuen Eintrag in seiner Songliste; nichts Eigenes wird ersetzt.</li>
-    </ul>
-  </div>
-  <div>
-    <h2>Klavier-Modus</h2>
-    <ul>
-      <li>Gitarren-Arpeggios klingen auf der Gitarre aus, auf dem Klavier ohne Pedal nicht. Der Klavier-Modus unter den Einstellungen bearbeitet die Stimme so, dass sie auf dem Klavier trägt und gut in der Hand liegt.</li>
-      <li>Pedal: bei jedem Akkordwechsel neu treten, spätestens an jedem Taktstrich, oder nur einmal je Takt. Die Zeichen stehen unter dem Bass-System, „Anhören“ spielt mit Pedal, das MusicXML enthält sie auch.</li>
-      <li>Linke Hand: statt der einzelnen Gitarren-Bassnoten ein liegender Grundton oder eine Oktave. Die übrigen Töne aus der linken Hand wandern in die rechte, tiefe eine Oktave höher.</li>
-      <li>Rechte Hand: gebrochene Akkorde wahlweise als ein Griff. Melodien mit Tonschritten und rhythmisch wiederholte Griffe bleiben, wie sie sind.</li>
-      <li>Akkordwechsel kommen aus den Akkordnamen über dem Tab, sonst aus den Basstönen. Akkord-Spuren behalten ihr Begleitmuster und bekommen nur das Pedal.</li>
-    </ul>
-  </div>
-  <div>
-    <h2>Üben mit „Anhören“</h2>
-    <ul>
-      <li>„Übe-Tempo“ bremst oder beschleunigt von 40 bis 200 %. Die Grundlage ist das Feld „Tempo“, bei Guitar-Pro-Dateien kommt es aus der Datei.</li>
-      <li>Der Einzähler klickt ein oder zwei Takte vor, der erste Schlag klingt höher.</li>
-      <li>Einen Abschnitt wählen oder Takte von–bis eintragen. Die Taktnummern stehen links über den Takten im Notenbild. Mit „In Schleife“ läuft der Bereich, bis du „Stopp“ drückst.</li>
-      <li>„Nur rechte Hand“ oder „Nur linke Hand“ spielt eine Hand vor, die andere spielst du selbst. Das lässt sich auch während des Abspielens umstellen.</li>
-      <li>Der Takt, der gerade klingt, ist im Notenbild markiert.</li>
-      <li>Der Klavierklang ist ein aufgenommener Flügel (Salamander Grand Piano). Er wird beim ersten Anhören geladen, je nach Stück bis etwa 2 MB, und danach im Browser gespeichert, auch für den Proberaum ohne Internet. Fehlt er, klingt ein einfacher Synthesizer.</li>
-    </ul>
-  </div>
-  <div>
-    <h2>Probenmodus am iPad</h2>
-    <ul>
-      <li>„Probenmodus“ zeigt die Noten groß im Vollbild, ohne Eingabebereich. Eine Seite besteht immer aus ganzen Notenzeilen, keine Zeile wird zerschnitten.</li>
-      <li>Umblättern: rechte Bildschirmhälfte antippen oder nach links wischen, zurück über die linke Hälfte. Mit Tastatur: Pfeiltasten, Bild ↓/↑ oder Leertaste.</li>
-      <li>Bluetooth-Umblätterpedale gehen, wenn sie als Tastatur Pfeiltasten, Bild auf/ab oder die Leertaste senden. Die meisten Pedale lassen sich darauf umstellen.</li>
-      <li>Mit − und + die Notengröße ändern. Die Noten werden dann für die Breite neu gesetzt; die Größe bleibt gespeichert.</li>
-      <li>Solange der Probenmodus läuft, bleibt der Bildschirm an, wenn der Browser das kann. Sonst am iPad unter Einstellungen → Anzeige &amp; Helligkeit die automatische Sperre verlängern.</li>
-      <li>Beenden mit „Beenden“ oder Esc. Beendet Safari auf dem iPad das Vollbild von sich aus, bleiben die Noten auf der Seite stehen; „Vollbild“ holt es zurück.</li>
-      <li>Das iPhone kennt kein Vollbild für Webseiten, dort füllen die Noten das Browserfenster; als App vom Home-Bildschirm gestartet ist es fast der ganze Bildschirm.</li>
-    </ul>
-  </div>
+    <section aria-label="Songliste" class="songs" id="songList"></section>
+    <footer class="foot">
+      <span id="songInfo">Läuft komplett im Browser, nichts wird hochgeladen. Songs bleiben auf diesem Gerät.</span>
+      <button type="button" class="small" id="songSave">Alle Songs als Datei sichern</button>
+      <a href="impressum.html">Impressum und Datenschutz</a>
+      <a href="https://github.com/lukasschlotz/tabs-zu-klaviernoten" target="_blank" rel="noopener">Quellcode</a>
+    </footer>
+  </main>
 </section>
 
-<footer class="foot">
-  <span>Läuft komplett im Browser: Tabs und Dateien werden nicht hochgeladen.</span>
-  <a href="impressum.html">Impressum und Datenschutz</a>
-  <a href="https://github.com/lukasschlotz/tabs-zu-klaviernoten" target="_blank" rel="noopener">Quellcode</a>
-</footer>
+<!-- ============ Kopf für einen Song (Schritte 1–3, MP3) ============ -->
+<header class="kopf" id="kopf" hidden>
+  <div class="wrap kopf-in">
+    <a class="btn back" href="#liste" data-go="liste"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>Songs</a>
+    <div class="song-titel" id="kopfTitel">Neuer Song</div>
+    <nav aria-label="Schritte" class="steps">
+      <a href="#quelle" data-go="quelle" data-step="quelle"><span class="n">1</span>Song</a>
+      <a href="#spuren" data-go="spuren" data-step="spuren"><span class="n">2</span>Spuren</a>
+      <a href="#noten" data-go="noten" data-step="noten"><span class="n">3</span>Noten</a>
+    </nav>
+  </div>
+</header>
+
+<!-- ============ Schritt 1: Song und Quelle ============ -->
+<section class="screen" id="s-quelle" aria-labelledby="h-quelle" hidden>
+  <main class="wrap stack" id="quelleMain">
+    <label class="titel-feld">Songtitel
+      <input id="title" type="text" placeholder="Wie heißt der Song?" autocomplete="off">
+    </label>
+    <section aria-labelledby="h-quelle" class="stack-s">
+      <div>
+        <h1 id="h-quelle">Woher kommen die Noten?</h1>
+        <p class="mute">Eine Quelle reicht. Du kannst später weitere dazunehmen, etwa ein Tab-PDF für die Gitarre und Akkorde aus einer MP3.</p>
+      </div>
+      <div class="tiles">
+        <button type="button" class="tile" data-src="pdf">
+          <span class="tile-ic"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h4"/></svg></span>
+          <span class="tile-t">Tab-PDF</span>
+          <span class="tile-d">Export von Ultimate Guitar: dort „Drucken“ und als PDF sichern.</span>
+        </button>
+        <button type="button" class="tile" data-src="gp">
+          <span class="tile-ic"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 6h18M3 10h18M3 14h18M3 18h18"/><circle cx="8" cy="10" r="2" fill="currentColor"/><circle cx="15" cy="14" r="2" fill="currentColor"/></svg></span>
+          <span class="tile-t">Guitar Pro</span>
+          <span class="tile-d">Dateien .gp, .gp5, .gpx. Rhythmus und Takte kommen genau aus der Datei.</span>
+        </button>
+        <button type="button" class="tile" data-src="mp3">
+          <span class="tile-top"><span class="tile-ic"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 12h1M7 8v8M11 4v16M15 8v8M19 10v4"/></svg></span><span class="neu">Neu</span></span>
+          <span class="tile-t">MP3</span>
+          <span class="tile-d">Akkorde und Basslinie aus einer Aufnahme erkennen lassen. Ergibt einen Rohentwurf.</span>
+        </button>
+        <button type="button" class="tile" data-src="chords" aria-expanded="false" aria-controls="chordBox">
+          <span class="tile-ic"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 5h6M4 13h6"/><path d="M4 9h16M4 17h16M4 21h11"/></svg></span>
+          <span class="tile-t">Akkord-Sheet</span>
+          <span class="tile-d">Akkorde mit Liedtext einfügen. Daraus wird eine Begleitung für beide Hände.</span>
+        </button>
+      </div>
+      <input id="filePdf" type="file" hidden multiple accept=".pdf,application/pdf">
+      <input id="fileGp" type="file" hidden multiple accept=".gp,.gp3,.gp4,.gp5,.gpx,.gp7,.musicxml,.xml">
+    </section>
+    <section class="card stack-s" id="chordBox" aria-label="Akkord-Sheet einfügen" hidden>
+      <label class="feld">Akkord-Sheet einfügen
+        <span class="mute small">Bei Ultimate Guitar den Text markieren und kopieren, am besten mit Zeilen wie [Chorus].</span>
+        <textarea id="chordText" rows="8" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off" placeholder="z. B.&#10;[Strophe]&#10;Em7        G&#10;(Liedtext)&#10;Dsus4      A7sus4&#10;(Liedtext)&#10;| Am | F | C G |"></textarea>
+      </label>
+      <div class="row">
+        <button type="button" class="pri" id="chordOk">Übernehmen</button>
+        <button type="button" id="chordNo">Abbrechen</button>
+      </div>
+    </section>
+    <div class="drop" id="drop">Oder die Datei einfach hierher ziehen: PDF, Guitar Pro oder MP3.</div>
+    <div class="weiter">
+      <span class="mute" id="quelleInfo">Noch keine Quelle gewählt</span>
+      <button type="button" class="pri big" data-go="spuren" id="toSpuren" disabled>Weiter zu den Spuren</button>
+    </div>
+  </main>
+</section>
+
+<!-- ============ Schritt 2: Spuren ============ -->
+<section class="screen" id="s-spuren" aria-labelledby="h-spuren" hidden>
+  <main class="wrap stack">
+    <div>
+      <h1 id="h-spuren">Spuren</h1>
+      <p class="mute">Schalte ein, was ins Klavier soll, und wähle die Hand. Mit „Vorhören“ hörst du eine Spur allein.</p>
+    </div>
+    <section aria-label="Spurliste" class="tracks" id="tracks"></section>
+    <p class="mute small">Spielen zwei Spuren in derselben Hand, gibt die obere den Rhythmus vor. Am Griff links ziehen oder mit den Pfeiltasten die Reihenfolge ändern.</p>
+    <div class="weiter between">
+      <button type="button" class="big" data-go="quelle"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Weitere Quelle</button>
+      <button type="button" class="pri big" data-go="noten" id="toNoten">Weiter zu den Noten<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+    </div>
+  </main>
+</section>
+
+<!-- ============ Schritt 3: Noten ============ -->
+<section class="screen" id="s-noten" aria-label="Noten" hidden>
+  <main class="wrap wide stack-s">
+    <div class="werkzeuge" role="toolbar" aria-label="Noten">
+      <button type="button" class="pri big" id="btnPlay" disabled><svg class="i-play" width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z"/></svg><svg class="i-stop" width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg><span>Anhören</span></button>
+      <button type="button" class="big" id="btnProbe" disabled><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>Probenmodus</button>
+      <button type="button" class="big" id="btnPrint" disabled><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 9V3h10v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v7H7z"/></svg>Drucken</button>
+      <button type="button" class="big" id="btnShare" aria-expanded="false" aria-controls="sharePanel"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 8l5-5 5 5"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg>Teilen</button>
+      <button type="button" class="big" id="btnExport" aria-expanded="false" aria-controls="exportPanel" disabled><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M5 21h14"/></svg>Export</button>
+      <button type="button" class="big push" id="btnEinst" aria-expanded="false" aria-controls="einst"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>Mehr Einstellungen</button>
+    </div>
+
+    <div class="card panel cols" id="sharePanel" hidden>
+      <div class="opt">
+        <span class="opt-t">Als Link</span>
+        <span class="mute small" id="shareLinkInfo">Für die Band-Gruppe. Der Song steckt im Link selbst, nichts wird hochgeladen.</span>
+        <button type="button" id="btnLink">Link kopieren</button>
+      </div>
+      <div class="opt">
+        <span class="opt-t">Als Datei</span>
+        <span class="mute small">Der ganze Song mit allen Spuren, auch PDF und Guitar Pro, zum Beispiel per AirDrop aufs iPad.</span>
+        <button type="button" id="btnSongFile">Datei senden</button>
+      </div>
+      <input id="shareBox" type="text" readonly hidden aria-label="Link zum Teilen">
+    </div>
+    <div class="card panel cols" id="exportPanel" hidden>
+      <button type="button" class="opt-btn" id="btnMidi"><span class="opt-t">MIDI</span><span class="mute small">Fürs Keyboard, GarageBand oder Logic</span></button>
+      <button type="button" class="opt-btn" id="btnXml"><span class="opt-t">MusicXML</span><span class="mute small">Zum Weiterbearbeiten in MuseScore</span></button>
+      <button type="button" class="opt-btn" id="btnCopy"><span class="opt-t">MusicXML kopieren</span><span class="mute small">In die Zwischenablage</span></button>
+    </div>
+    <p class="hint" id="frameHint" hidden>In dieser eingebetteten Ansicht sperrt der Browser Drucken und Downloads. Drucken und Herunterladen klappen in der <a href="https://lukasschlotz.github.io/tabs-zu-klaviernoten/" target="_blank" rel="noopener">öffentlichen Version</a>; hier geht „MusicXML kopieren“ und dann in MuseScore öffnen.</p>
+    <p class="hint" id="midiHint" hidden>MIDI-Dateien kann der Browser in dieser eingebetteten Ansicht nicht speichern. In der <a href="https://lukasschlotz.github.io/tabs-zu-klaviernoten/" target="_blank" rel="noopener">öffentlichen Version</a> auf „MIDI“ tippen, dann landet die Datei im Download-Ordner.</p>
+    <textarea id="xmlbox" readonly aria-label="MusicXML-Text" hidden></textarea>
+
+    <div class="uebe" role="group" aria-label="Abspielen und Üben" id="uebe">
+      <span class="pos" id="uebePos">Üben</span>
+      <div class="row-s">
+        <span class="mute small">Übe-Tempo</span>
+        <button type="button" class="sq" id="slower" aria-label="Langsamer">−</button>
+        <output id="speedOut" class="val" aria-live="polite">100 %</output>
+        <button type="button" class="sq" id="faster" aria-label="Schneller">+</button>
+      </div>
+      <div class="row-s loopbox">
+        <button type="button" id="loopBtn" class="tog" aria-pressed="false">Schleife</button>
+        <button type="button" id="rangeBtn" aria-expanded="false" aria-controls="rangePop">Ganzes Stück</button>
+        <div class="pop card" id="rangePop" hidden>
+          <label class="feld">Abschnitt<select id="section"><option value="">Ganzes Stück</option></select></label>
+          <div class="row-s">
+            <label class="feld">Von Takt<input id="from" type="number" min="1" inputmode="numeric" placeholder="Anfang"></label>
+            <label class="feld">Bis Takt<input id="to" type="number" min="1" inputmode="numeric" placeholder="Ende"></label>
+          </div>
+          <p class="mute small">Oder einen Takt im Notenbild antippen: „Diese Zeile in Schleife üben“.</p>
+        </div>
+      </div>
+      <div class="seg" role="group" aria-label="Hände" id="handsSeg">
+        <button type="button" data-v="both" aria-pressed="true">Beide</button>
+        <button type="button" data-v="rh" aria-pressed="false">Rechts</button>
+        <button type="button" data-v="lh" aria-pressed="false">Links</button>
+      </div>
+      <button type="button" id="countBtn" class="tog" aria-pressed="false">Einzähler</button>
+    </div>
+
+    <div class="noten-flex">
+      <div class="noten-haupt">
+        <p class="hint" id="barHint">Tipp: Einen Takt antippen, um ab dort anzuhören, ihn in Schleife zu üben oder seinen Rhythmus zu ändern.</p>
+        <div class="paper"><div id="score"><p class="ph">Hier erscheinen die Klaviernoten.</p></div></div>
+      </div>
+      <aside class="einst" id="einst" aria-label="Mehr Einstellungen" hidden>
+        <div class="einst-kopf">
+          <span class="einst-t">Mehr Einstellungen</span>
+          <button type="button" class="sq" id="einstZu" aria-label="Einstellungen schließen">✕</button>
+        </div>
+        <section class="es">
+          <span class="es-t">Tonart</span>
+          <div class="between">
+            <span>Transponieren</span>
+            <div class="row-s">
+              <button type="button" class="sq" id="trDown" aria-label="Einen Halbton tiefer">−</button>
+              <output class="val wide" id="trOut">Original</output>
+              <button type="button" class="sq" id="trUp" aria-label="Einen Halbton höher">+</button>
+            </div>
+          </div>
+          <select id="transpose" hidden aria-hidden="true" tabindex="-1">
+            <option value="-6">−6</option><option value="-5">−5</option><option value="-4">−4</option><option value="-3">−3</option><option value="-2">−2</option><option value="-1">−1</option>
+            <option value="0" selected>0</option>
+            <option value="1">+1</option><option value="2">+2</option><option value="3">+3</option><option value="4">+4</option><option value="5">+5</option><option value="6">+6</option>
+          </select>
+          <label class="feld">Tonart
+            <select id="key">
+              <option value="auto">Automatisch erkennen</option>
+              <option value="0">C-Dur / a-Moll</option><option value="1">G-Dur / e-Moll</option><option value="2">D-Dur / h-Moll</option>
+              <option value="3">A-Dur / fis-Moll</option><option value="4">E-Dur / cis-Moll</option><option value="5">H-Dur / gis-Moll</option>
+              <option value="6">Fis-Dur / dis-Moll</option><option value="-1">F-Dur / d-Moll</option><option value="-2">B-Dur / g-Moll</option>
+              <option value="-3">Es-Dur / c-Moll</option><option value="-4">As-Dur / f-Moll</option><option value="-5">Des-Dur / b-Moll</option>
+            </select>
+          </label>
+        </section>
+        <section class="es">
+          <div class="between">
+            <div><span class="es-t">Klavier-Modus</span><span class="mute small block">Gitarrenstimmen so setzen, dass sie auf dem Klavier tragen</span></div>
+            <button type="button" class="switch" id="pmSwitch" role="switch" aria-checked="false" aria-label="Klavier-Modus"><span></span></button>
+          </div>
+          <select id="pm" hidden aria-hidden="true" tabindex="-1"><option value="0">Aus</option><option value="1">An</option></select>
+          <div class="stack-xs pmx">
+            <label class="feld">Pedal
+              <select id="pmPedal"><option value="chord">Bei jedem Akkordwechsel</option><option value="bar">Einmal je Takt</option><option value="off">Kein Pedal</option></select>
+            </label>
+            <label class="feld">Linke Hand
+              <select id="pmLh"><option value="root">Liegender Grundton</option><option value="octave">Liegende Oktave</option><option value="off">Wie gespielt</option></select>
+            </label>
+            <label class="feld">Rechte Hand
+              <select id="pmBlock"><option value="0">Wie gespielt</option><option value="1">Arpeggios als Griff</option></select>
+            </label>
+          </div>
+        </section>
+        <section class="es">
+          <span class="es-t">Rechte und linke Hand</span>
+          <label class="feld">Teilung
+            <select id="split">
+              <option value="60">Ab c′ (C4) rechts</option><option value="55">Ab g (G3) rechts</option><option value="64">Ab e′ (E4) rechts</option>
+              <option value="0">Alles rechte Hand</option><option value="200">Alles linke Hand</option>
+            </select>
+          </label>
+          <div class="grid2">
+            <label class="feld">Töne je Hand
+              <select id="maxNotes"><option value="2">Höchstens 2</option><option value="3">Höchstens 3</option><option value="4" selected>Höchstens 4</option><option value="5">Höchstens 5</option><option value="99">Unbegrenzt</option></select>
+            </label>
+            <label class="feld">Griffweite
+              <select id="maxSpan"><option value="12" selected>Oktave</option><option value="14">None</option><option value="16">Dezime</option><option value="99">Unbegrenzt</option></select>
+            </label>
+          </div>
+        </section>
+        <section class="es">
+          <span class="es-t">Rhythmus</span>
+          <div class="grid2">
+            <label class="feld">Tempo (Schläge pro Minute)
+              <input id="bpm" type="number" min="30" max="300" value="96" inputmode="numeric">
+            </label>
+            <label class="feld">Taktart
+              <select id="time"><option value="auto">Automatisch</option><option>4/4</option><option>3/4</option><option>2/4</option><option>6/8</option><option>12/8</option><option>5/4</option><option>7/8</option></select>
+            </label>
+          </div>
+          <label class="feld">Bei Tab-PDFs und Text-Tabs
+            <select id="rhythm"><option value="auto">Automatisch</option><option value="8">Achtel-Raster</option><option value="16">Sechzehntel-Raster</option><option value="3">Triolen / Shuffle</option><option value="even">Gleichmäßig verteilen</option></select>
+          </label>
+          <label class="feld" id="cpbBox" hidden>Text-Tabs ohne Taktstriche
+            <select id="cpb"><option value="0">Takt automatisch schätzen</option><option value="8">8 Zeichen = 1 Takt</option><option value="12">12 Zeichen = 1 Takt</option><option value="16">16 Zeichen = 1 Takt</option><option value="24">24 Zeichen = 1 Takt</option><option value="32">32 Zeichen = 1 Takt</option></select>
+          </label>
+          <p class="mute small">Nur einzelne Takte falsch? Den Takt im Notenbild antippen.</p>
+        </section>
+        <section class="es">
+          <span class="es-t">Notenbild</span>
+          <div class="grid2">
+            <label class="feld">Takte je Zeile
+              <select id="perLine"><option value="auto">Automatisch</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select>
+            </label>
+            <label class="feld">Wiederholungen
+              <select id="repeats"><option value="signs">Als Zeichen</option><option value="expand">Ausschreiben</option></select>
+            </label>
+            <label class="feld">Akkordnamen
+              <select id="chords"><option value="1">Anzeigen</option><option value="0">Ausblenden</option></select>
+            </label>
+            <label class="feld">Abschnitte
+              <select id="sections"><option value="1">Anzeigen</option><option value="0">Ausblenden</option></select>
+            </label>
+          </div>
+        </section>
+        <section class="es">
+          <span class="es-t">Üben</span>
+          <p class="mute small">Übe-Tempo, Schleife, Hände und Einzähler stehen immer direkt über den Noten.</p>
+          <label class="feld">Klang
+            <select id="sound"><option value="piano">Flügel (wird einmal geladen, bis etwa 2 MB)</option><option value="synth">Einfacher Synthesizer</option></select>
+          </label>
+        </section>
+      </aside>
+    </div>
+  </main>
+</section>
+
+<!-- ============ MP3 ============ -->
+<section class="screen" id="s-mp3" aria-labelledby="h-mp3" hidden>
+  <main class="wrap stack" id="mp3Main"></main>
+</section>
+
+<!-- ============ Hilfe ============ -->
+<section class="screen" id="s-hilfe" aria-labelledby="h-hilfe" hidden>
+  <header class="top wrap">
+    <a class="btn back" href="#liste" data-back><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>Zurück</a>
+  </header>
+  <main class="wrap stack hilfe">
+    <h1 id="h-hilfe">Hilfe</h1>
+    <div class="help">
+      <div>
+        <h2>In drei Schritten</h2>
+        <ol>
+          <li><b>Song:</b> Titel eintragen und eine Quelle wählen: Tab-PDF, Guitar-Pro-Datei, MP3 oder Akkord-Sheet. Dateien lassen sich auch einfach auf die Seite ziehen.</li>
+          <li><b>Spuren:</b> Einschalten, was ins Klavier soll, und die Hand wählen. „Vorhören“ spielt eine Spur allein. Oktave, Stimmung, Capo und Versatz stehen hinter dem Knopf mit den Reglern.</li>
+          <li><b>Noten:</b> Anhören, üben, drucken, teilen oder als MIDI und MusicXML weitergeben. „Mehr Einstellungen“ hat Tonart, Klavier-Modus, Teilung der Hände und Notenbild.</li>
+        </ol>
+      </div>
+      <div>
+        <h2>Die Quellen</h2>
+        <ul>
+          <li><b>Tab-PDF:</b> Bei Ultimate Guitar „Drucken“ wählen und als PDF sichern. Eingescannte PDFs (Fotos) lassen sich nicht lesen.</li>
+          <li><b>Guitar Pro:</b> .gp, .gp3 bis .gp7, .gpx und MusicXML. Rhythmus und Takte kommen genau aus der Datei, auch Triolen. Jede Spur der Datei erscheint in Schritt 2.</li>
+          <li><b>Akkord-Sheet:</b> Akkordzeilen über dem Liedtext, <code>| Am | F G |</code> oder <code>Am / / /</code> (ein Strich je Schlag). Daraus wird eine Begleitung: Griffe rechts mit kurzen Wegen, Bass links. Jeder Akkord gilt erst einmal einen Takt; die Dauer lässt sich unter „Feinheiten“ ändern.</li>
+          <li><b>MP3:</b> Die Seite erkennt Tempo, Akkorde und die Basslinie. Das Ergebnis ist ein Rohentwurf, siehe unten.</li>
+        </ul>
+      </div>
+      <div>
+        <h2>MP3: was geht, was nicht</h2>
+        <ul>
+          <li>Die Aufnahme wird nicht hochgeladen. Das Erkennen läuft im Browser; beim ersten Mal lädt die Seite dafür etwa 2,6 MB und speichert sie für später, auch ohne Internet.</li>
+          <li>Am Rechner dauert ein Song etwa eine halbe Minute, am iPad länger. Das Fenster dabei offen lassen.</li>
+          <li>Zuerst das Tempo prüfen: „Mit Klick anhören“ spielt die Aufnahme mit einem Klick auf jedem Schlag. Liegt der Klick doppelt so schnell oder halb so schnell, hilft „halbieren“ oder „verdoppeln“; sonst das Tempo antippen.</li>
+          <li><b>Akkorde</b> werden zu einem Akkord-Sheet. Es lässt sich in Schritt 2 unter „Feinheiten“ wie ein eingefügtes Sheet korrigieren.</li>
+          <li><b>Bass</b> wird eine Spur für die linke Hand. Die Erkennung greift oft eine Oktave daneben; die Seite glättet das, aber bitte mit dem Ohr prüfen.</li>
+          <li>Die Gesangsmelodie kommt später: Dafür muss die Aufnahme erst in Spuren getrennt werden.</li>
+          <li>Rechne mit falschen Tönen und schiefem Rhythmus. Einzelne Takte lassen sich im Notenbild antippen; für größere Korrekturen MusicXML exportieren und in MuseScore nacharbeiten.</li>
+        </ul>
+      </div>
+      <div>
+        <h2>Songs speichern und teilen</h2>
+        <ul>
+          <li>Alles wird automatisch in diesem Browser gespeichert, jeder Song für sich. Guitar-Pro-Dateien und Tab-PDFs bis 600 KB werden mitgespeichert, größere nach einem Neustart bitte neu laden.</li>
+          <li>„Teilen“ → „Als Link“ packt Akkord-Sheets, MP3-Spuren und Text-Tabs samt Einstellungen in einen Link, etwa für die Band-Gruppe. Der Inhalt steckt im Link selbst (hinter dem <code>#</code>) und wird nirgends hochgeladen. PDFs und Guitar-Pro-Dateien passen nicht hinein.</li>
+          <li>„Teilen“ → „Als Datei“ gibt den ganzen Song mit allen Dateien als eine .json-Datei weiter, am iPad zum Beispiel per AirDrop. Geöffnet wird sie in der Songliste mit „Song-Datei öffnen“.</li>
+          <li>„Alle Songs als Datei sichern“ unten in der Songliste legt alles in einer Datei ab, als Sicherung oder für ein anderes Gerät. Beim Einlesen werden vorhandene Songs nur durch neuere Fassungen ersetzt.</li>
+          <li>Jedes Gerät und jeder Browser hat eine eigene Songliste, auf dem iPad auch die App auf dem Home-Bildschirm. Safari kann die Daten einer Seite löschen, die man sieben Tage lang nicht geöffnet hat; bei der App auf dem Home-Bildschirm passiert das nicht. Wichtige Songs deshalb ab und zu sichern.</li>
+        </ul>
+      </div>
+      <div>
+        <h2>Gut zu wissen</h2>
+        <ul>
+          <li>Tab-PDFs haben keinen genauen Rhythmus: Er wird aus den Abständen der Ziffern geschätzt. Nur einzelne Takte falsch? Den Takt im Notenbild antippen und dort Achtel, Sechzehntel oder Triolen wählen. Das gilt für diesen Takt dieser Spur, auch in Wiederholungen.</li>
+          <li>Klingende Tonhöhe: Gitarrennoten stehen eine Oktave tiefer, als Gitarristen sie lesen. Mit „Oktave“ unter „Feinheiten“ lässt sich das ändern.</li>
+          <li>Die oberste Spur bestimmt in jeder Hand den Rhythmus; weitere Spuren ergänzen nur gleichzeitige Töne oder füllen Pausen.</li>
+          <li>„MIDI“ speichert den Klaviersatz fürs Keyboard oder für GarageBand, Logic und Co.: rechte Hand auf Kanal 1, linke auf Kanal 2, mit Tempo, Taktart und Tonart, Wiederholungen ausgeschrieben.</li>
+          <li>Auf iPad oder Handy über „Teilen“ → „Zum Home-Bildschirm“ als App ablegen. Nach dem ersten Öffnen klappt sie auch ohne Internet, etwa im Proberaum.</li>
+          <li>Songs aus der früheren Version mit eingefügten Text-Tabs bleiben, wie sie sind. Ihr Tab-Text lässt sich unter „Feinheiten“ weiter bearbeiten.</li>
+        </ul>
+      </div>
+      <div>
+        <h2>Klavier-Modus</h2>
+        <ul>
+          <li>Gitarren-Arpeggios klingen auf der Gitarre aus, auf dem Klavier ohne Pedal nicht. Der Klavier-Modus setzt Pedal, lässt links den Bass liegen und fasst auf Wunsch rechts gebrochene Akkorde zu Griffen zusammen.</li>
+          <li>Pedal: bei jedem Akkordwechsel neu treten, spätestens an jedem Taktstrich, oder nur einmal je Takt. Die Zeichen stehen unter dem Bass-System, „Anhören“ spielt mit Pedal, MusicXML enthält sie auch.</li>
+          <li>Linke Hand: statt der einzelnen Gitarren-Bassnoten ein liegender Grundton oder eine Oktave. Akkord-Spuren behalten ihr Begleitmuster und bekommen nur das Pedal.</li>
+        </ul>
+      </div>
+      <div>
+        <h2>Üben</h2>
+        <ul>
+          <li>Die Übe-Leiste über den Noten bremst oder beschleunigt von 40 bis 200 %, spielt eine Schleife, nur eine Hand oder zählt einen Takt ein.</li>
+          <li>Einen Takt antippen: „Ab hier anhören“ oder „Diese Zeile in Schleife üben“. Mit „Ganzes Stück“ neben „Schleife“ lassen sich ein Abschnitt oder Takte von–bis wählen.</li>
+          <li>Der Klavierklang ist ein aufgenommener Flügel (Salamander Grand Piano). Er wird beim ersten Anhören geladen, bis etwa 2 MB, und danach im Browser gespeichert.</li>
+        </ul>
+      </div>
+      <div>
+        <h2>Probenmodus am iPad</h2>
+        <ul>
+          <li>„Probenmodus“ zeigt die Noten groß im Vollbild. Eine Seite besteht immer aus ganzen Notenzeilen.</li>
+          <li>Umblättern: rechte Bildschirmhälfte antippen oder nach links wischen, zurück über die linke Hälfte. Mit Tastatur: Pfeiltasten, Bild ↓/↑ oder Leertaste. Bluetooth-Umblätterpedale gehen, wenn sie solche Tasten senden.</li>
+          <li>Mit − und + die Notengröße ändern; sie bleibt gespeichert. Solange der Probenmodus läuft, bleibt der Bildschirm an, wenn der Browser das kann.</li>
+          <li>Beenden mit „Beenden“ oder Esc. Beendet Safari auf dem iPad das Vollbild von sich aus, bleiben die Noten stehen; „Vollbild“ holt es zurück.</li>
+        </ul>
+      </div>
+    </div>
+  </main>
+</section>
+
+</div>
+
+<div class="meldung" id="meldung" role="status" aria-live="polite" hidden><span id="meldungText"></span><button type="button" class="sq" id="meldungZu" aria-label="Meldung schließen">✕</button></div>
 
 <script src="lib/vexflow.js"></script>
-<script type="module">
-import { EPS, PC, parseNote, tuningFromString, REF, tuningFromLetters, defaultTuning, KEYS, VFKEY, LETTERS, NAT, SHARP, FLAT, scaleCache, scaleSpelling, spell, vfKey, noteName, tuningText, detectKey, NAMED_TUNINGS, SECTION_RE, CHORD_TOK, LBL, TAB_CH, HARM, cleanText, tabLine, repTimes, sectionOf, chordLine, transposeChord, transposeChords, rowNotes, splitGroup, makeSystem, parseTextTab, modeOf, median, tripOK, quantize, snapUnit, sysTuning, textBars, BAR_RHYTHMS, barSig, barRhythmMap, setBarRhythm, barSources, chordTones, voiceChord, pickVoicing, bassNote, PATTERNS, accompBar, BAR_TOK, parseChordSheet, chordBars, tuneShift, SHARE_PREFIX, B64U, b64uEncode, b64uDecode, INF_LB, INF_LE, INF_DB, INF_DE, inflateRaw, TRACK_INTERNAL, plainFields, cleanTrack, cleanState, shareBytes, packShare, decodeShare, playOrder, expandBars, altNums, altText, playPlan, planBar, sampleFor, sectionRanges, pageBreaks, pageAt, ZOOMS, zoomStep, span, reduceChord, insertSegment, restParts, fillRests, mergeTracks, sounding, inSeg, toSegs, segSpan, harmonySegs, noOverlap, holdBass, isBroken, blockChords, pedalSpans, pianoMode, pedalMarks, pedalHold, pedalXml, DUR, TRIP, splitDur, tupletMarks, XTYPE, xmlEsc, buildMusicXML, PPQ, midiVlq, midiText, midiTrack, buildMidi, readGp, BACKUP_APP, TRACK_KINDS, STATE_TYPES, STATE_SKIP, plainVal, normState, cleanRhythms, songName, cleanSongs, readLib, migrateLegacy, makeBackup, readBackup, mergeSongs, fileRefs, fileId, b64enc, b64dec, whenText, EXAMPLE } from './js/kern/index.js';
-{
-const $ = id => document.getElementById(id);
-const VF = window.Vex && window.Vex.Flow;
-let framed = true; try { framed = window.self !== window.top; } catch (e) {}
-function setStatus(msg, err){ const s = $('status'); s.textContent = msg; s.className = err ? 'err' : ''; }
-const escH = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-
-/* Rechenteil: js/kern/ (ES-Module) */
-
-/* ---------- Bibliotheken bei Bedarf laden ---------- */
-// Zuerst die Kopie neben der Seite, nur falls die fehlt das CDN
-const AT_URL=['lib/alphaTab.min.js'];   // alles vom eigenen Server, keine fremden Dienste
-const PDF_URL=['lib/pdf.min.js'];
-const PDFW_URL=['lib/pdf.worker.min.js'];
-const loadLib=list=>list.reduce((p,u)=>p.catch(()=>loadScript(u)), Promise.reject());
-const libs={};
-function loadScript(u){
-  return libs[u] || (libs[u]=new Promise((res,rej)=>{
-    const s=document.createElement('script'); s.src=u; s.async=true;
-    s.onload=()=>res(); s.onerror=()=>{ delete libs[u]; rej(new Error('Bibliothek konnte nicht geladen werden (Internetverbindung?)')); };
-    document.body.appendChild(s);
-  }));
-}
-
-/* ---------- PDF (exportierte Tab-PDFs) ---------- */
-let pdfjsLib=null;
-async function analysePdf(buf){
-  const pdf=await pdfjsLib.getDocument({data:buf}).promise;
-  const result={staves:[], tuningLetters:null};
-  for(let p=1;p<=pdf.numPages;p++){
-    setStatus(`Lese PDF-Seite ${p} von ${pdf.numPages} …`);
-    const page=await pdf.getPage(p);
-    const base=page.getViewport({scale:1});
-    const scale=2400/base.width;
-    const vp=page.getViewport({scale});
-    const canvas=document.createElement('canvas');
-    canvas.width=Math.ceil(vp.width); canvas.height=Math.ceil(vp.height);
-    const ctx=canvas.getContext('2d',{willReadFrequently:true});
-    ctx.fillStyle='#fff'; ctx.fillRect(0,0,canvas.width,canvas.height);
-    await page.render({canvasContext:ctx, viewport:vp}).promise;
-    const tc=await page.getTextContent();
-    const texts=tc.items.filter(it=>it.str && it.str.trim()).map(it=>{
-      const tx=pdfjsLib.Util.transform(vp.transform, it.transform);
-      const fs=Math.hypot(tx[2],tx[3])||10;
-      const w=(it.width||0)*scale || fs*0.6*it.str.length;
-      return {str:it.str, x:tx[4], yb:tx[5], fs, w};
-    });
-    if(!result.tuningLetters){
-      for(const t of texts){
-        const m=/(tuning|stimmung)\s*:?\s*(.*)$/i.exec(t.str);
-        if(m){
-          let rest=m[2];
-          if(!rest.trim()) rest=texts.filter(o=>Math.abs(o.yb-t.yb)<t.fs*0.4 && o.x>t.x).sort((a,b)=>a.x-b.x).map(o=>o.str).join(' ');
-          const letters=rest.match(/[A-Ha-h](#|b)?/g);
-          if(letters && letters.length>=4 && letters.length<=8) result.tuningLetters=letters;
-        }
-      }
-    }
-    analysePage(ctx, canvas.width, canvas.height, texts).forEach(s=>result.staves.push(s));
-  }
-  return result;
-}
-function analysePage(ctx, W, H, texts){
-  const data=ctx.getImageData(0,0,W,H).data;
-  const dark=new Uint8Array(W*H);
-  for(let i=0,j=0;i<dark.length;i++,j+=4){ const l=data[j]*0.3+data[j+1]*0.59+data[j+2]*0.11; dark[i]=l<170?1:0; }
-  const gapAllow=Math.round(W*0.02), minLen=W*0.22;
-  const rows=[];
-  for(let y=0;y<H;y++){
-    let best=null, lastDark=-1e9, curStart=-1; const off=y*W;
-    for(let x=0;x<W;x++){
-      if(dark[off+x]){
-        if(x-lastDark>gapAllow){ if(curStart>=0 && lastDark-curStart>(best?best[1]-best[0]:0)) best=[curStart,lastDark]; curStart=x; }
-        lastDark=x;
-      }
-    }
-    if(curStart>=0 && lastDark-curStart>(best?best[1]-best[0]:0)) best=[curStart,lastDark];
-    if(best && best[1]-best[0]>=minLen){
-      let c=0; for(let x=best[0];x<=best[1];x++) c+=dark[off+x];
-      if(c/(best[1]-best[0]+1)>0.6) rows.push({y, x0:best[0], x1:best[1]});
-    }
-  }
-  const lines=[];
-  for(const r of rows){
-    const L=lines[lines.length-1];
-    if(L && r.y-L.yEnd<=1 && Math.abs(r.x0-L.x0)<W*0.05){ L.yEnd=r.y; L.ys.push(r.y); L.x0=Math.min(L.x0,r.x0); L.x1=Math.max(L.x1,r.x1); }
-    else lines.push({yEnd:r.y, ys:[r.y], x0:r.x0, x1:r.x1});
-  }
-  lines.forEach(l=>{ l.y=l.ys.reduce((a,b)=>a+b,0)/l.ys.length; l.th=l.ys.length; });
-  const thin=lines.filter(l=>l.th<=Math.max(6,H*0.004));
-  const groups=[];
-  for(const l of thin){
-    const g=groups[groups.length-1];
-    if(g){
-      const last=g[g.length-1], gap=l.y-last.y, ref=g.length>1?g[1].y-g[0].y:null;
-      const overlap=Math.min(l.x1,last.x1)-Math.max(l.x0,last.x0) > 0.5*Math.min(l.x1-l.x0,last.x1-last.x0);
-      if(overlap && gap<H*0.03 && (ref===null ? gap>3 : Math.abs(gap-ref)<=ref*0.22)){ g.push(l); continue; }
-    }
-    groups.push([l]);
-  }
-  const tokens=[];
-  for(const t of texts){
-    const s=t.str; if(!/\d/.test(s)) continue;
-    const cw=t.w/Math.max(1,s.length);
-    const re=/\(?(\d{1,3})\)?/g; let m;
-    while((m=re.exec(s))){
-      tokens.push({val:m[1], x:t.x+cw*(m.index+m[0].length/2), xl:t.x+cw*m.index, xr:t.x+cw*(m.index+m[0].length), cy:t.yb-t.fs*0.36, fs:t.fs, paren:m[0].includes('(')});
-    }
-  }
-  const staves=[];
-  for(const g of groups){
-    if(g.length<4 || g.length>8) continue;
-    const sp=(g[g.length-1].y-g[0].y)/(g.length-1);
-    const x0=Math.min(...g.map(l=>l.x0)), x1=Math.max(...g.map(l=>l.x1));
-    const notes=[];
-    for(const tk of tokens){
-      if(tk.x<x0-sp || tk.x>x1+sp) continue;
-      const idx=Math.round((tk.cy-g[0].y)/sp);
-      if(idx<0 || idx>=g.length) continue;
-      if(Math.abs(tk.cy-(g[0].y+idx*sp))>sp*0.42) continue;
-      if(tk.fs>sp*1.6 || tk.val.length>2) continue;
-      notes.push({str:idx, val:tk.val, x:tk.x, xl:tk.xl, xr:tk.xr, fs:tk.fs, paren:tk.paren});
-    }
-    const weak=notes.length<2 && !(g.length===6 && notes.length>=1);
-    notes.sort((a,b)=>a.str-b.str||a.x-b.x);
-    const merged=[];
-    for(const n of notes){
-      const p=merged[merged.length-1];
-      if(p && p.str===n.str && n.xl-p.xr<n.fs*0.15 && (p.val+n.val).length<=2 && +(p.val+n.val)<=30){ p.val+=n.val; p.xr=n.xr; p.x=(p.xl+p.xr)/2; p.paren=p.paren||n.paren; }
-      else merged.push({...n});
-    }
-    const fsList=merged.map(n=>n.fs).sort((a,b)=>a-b); const fsMed=fsList.length?fsList[Math.floor(fsList.length/2)]:0;
-    merged.forEach(n=>{ n.grace=fsMed && n.fs<fsMed*0.8; });
-    const finalNotes=[];
-    for(const n of merged){
-      const v=+n.val;
-      if(v>30 && n.val.length===2){ const w=(n.xr-n.xl)/2; finalNotes.push({str:n.str,fret:+n.val[0],x:n.xl+w/2,grace:n.grace}); finalNotes.push({str:n.str,fret:+n.val[1],x:n.xr-w/2,grace:n.grace}); }
-      else finalNotes.push({str:n.str,fret:v,x:n.x,grace:n.grace,tied:!!n.paren});
-    }
-    const yt=Math.round(g[0].y), yb=Math.round(g[g.length-1].y), hh=yb-yt+1;
-    const cols=[];
-    for(let x=Math.max(0,Math.floor(x0-3)); x<=Math.min(W-1,Math.ceil(x1+3)); x++){
-      let c=0; for(let y=yt;y<=yb;y++) c+=dark[y*W+x];
-      if(c/hh>=0.9) cols.push(x);
-    }
-    const bl=[];
-    for(const x of cols){ const L=bl[bl.length-1]; if(L && x-L.b<=Math.max(3,sp*0.6)) L.b=x; else bl.push({a:x,b:x}); }
-    const bars=bl.filter(b=>b.b-b.a<sp*1.2).map(b=>(b.a+b.b)/2);
-    if(!bars.length || bars[0]-x0>sp) bars.unshift(x0);
-    if(x1-bars[bars.length-1]>sp) bars.push(x1);
-    const barRanges=[];
-    for(let i=0;i<bars.length-1;i++) if(bars[i+1]-bars[i]>=sp*2.5) barRanges.push([bars[i],bars[i+1]]);
-    const multi=barRanges.map(([a,b])=>{
-      if(finalNotes.some(n=>n.x>a && n.x<b)) return 1;
-      const w=b-a;
-      const t=tokens.find(tk=>tk.x>a+w*0.25 && tk.x<b-w*0.25 && tk.cy<g[0].y && tk.cy>g[0].y-sp*5 && +tk.val>1);
-      return t ? Math.min(+t.val,999) : 1;
-    });
-    const barNums=barRanges.map(([a])=>{
-      let best=null;
-      for(const tk of tokens){
-        if(tk.cy>=g[0].y || tk.cy<g[0].y-sp*3 || tk.x<a-sp || tk.x>a+sp*2.5 || tk.fs>sp*1.5 || tk.paren) continue;
-        if(!best || Math.abs(tk.x-a)<Math.abs(best.x-a)) best=tk;
-      }
-      return best ? +best.val : null;
-    });
-    staves.push({lines:g.map(l=>l.y), sp, x0, x1, nStrings:g.length, notes:finalNotes, barRanges, multi, weak, barNums});
-  }
-  const strong=staves.filter(s=>!s.weak);
-  const keep=staves.filter(s=>!s.weak || strong.some(r=>r.nStrings===s.nStrings && Math.abs(r.sp-s.sp)<r.sp*0.15 && s.barRanges.length>=1));
-  assignSections(keep, texts);
-  return keep;
-}
-function textLines(texts){
-  const items=texts.slice().sort((a,b)=>a.yb-b.yb||a.x-b.x);
-  const lines=[];
-  for(const t of items){
-    const L=lines.find(l=>Math.abs(l.yb-t.yb)<t.fs*0.3 && Math.abs(l.fs-t.fs)<t.fs*0.25 && t.x-l.xr<t.fs*1.2 && t.x-l.xr>-t.fs*0.5);
-    if(L){ L.str+=(t.x-L.xr>t.fs*0.15?' ':'')+t.str; L.xr=Math.max(L.xr,t.x+t.w); }
-    else lines.push({str:t.str, x:t.x, xr:t.x+t.w, yb:t.yb, fs:t.fs});
-  }
-  return lines;
-}
-function assignSections(staves, texts){
-  staves.forEach(st=>st.labels=st.barRanges.map(()=>null));
-  for(const L of textLines(texts)){
-    const label=L.str.replace(/\s+/g,' ').trim();
-    if(label.length>28 || !SECTION_RE.test(label) || !/^[A-ZÄÖÜ]/.test(label)) continue;
-    const nb=texts.filter(t=>Math.abs(t.yb-L.yb)<L.fs*0.3 && Math.abs(t.fs-L.fs)<L.fs*0.2 && (t.x+t.w<L.x-L.fs*0.2 || t.x>L.xr+L.fs*0.2) && Math.min(Math.abs(t.x+t.w-L.x),Math.abs(t.x-L.xr))<L.fs*6 && /[A-Za-zÄÖÜäöü]/.test(t.str));
-    if(nb.length) continue;
-    let best=null, bd=Infinity;
-    for(const st of staves){ const d=st.lines[0]-L.yb; if(d>0 && d<st.sp*9 && d<bd && L.x<st.x1 && L.xr>st.x0-st.sp*4){ bd=d; best=st; } }
-    if(!best || !best.barRanges.length) continue;
-    let bi=0, bx=Infinity;
-    best.barRanges.forEach(([a],i)=>{ const d=Math.abs(L.x-a); if(d<bx){ bx=d; bi=i; } });
-    best.labels[bi]=best.labels[bi] ? best.labels[bi]+' · '+label : label;
-  }
-}
-function pdfBars(an, tuning, capo, octave, B, rhythm, rmap){
-  const bars=[];
-  for(const st of an.staves){
-    const n=st.nStrings;
-    const tun=(tuning && tuning.length===n) ? tuning : defaultTuning(n);
-    st.barRanges.forEach(([bx0,bx1],bi)=>{
-      const ns=st.notes.filter(no=>no.x>bx0 && no.x<bx1 && !no.grace).sort((a,b)=>a.x-b.x);
-      const evs=[];
-      for(const no of ns){
-        const midi=tun[n-1-no.str]+no.fret+capo+octave;
-        const e=evs[evs.length-1];
-        if(e && no.x-e.x<st.sp*0.55 && !e.strs.includes(no.str)){ if(!e.midi.includes(midi)) e.midi.push(midi); e.strs.push(no.str); e.xs.push(no.x); e.x=e.xs.reduce((a,b)=>a+b)/e.xs.length; if(no.tied) e.tied.push(midi); }
-        else evs.push({x:no.x, xs:[no.x], strs:[no.str], midi:[midi], tied:no.tied?[midi]:[]});
-      }
-      evs.forEach(e=>e.midi.sort((a,b)=>a-b));
-      pdfDurations(evs, bx0, bx1, B, (rmap && rmap[bars.length]) || rhythm);
-      bars.push({src:bars.length, rhythm:rmap && rmap[bars.length], events:evs, num:st.barNums?st.barNums[bi]:null, multi:(st.multi && !evs.length)?st.multi[bi]:1, label:st.labels?st.labels[bi]:null, chords:[]});
-    });
-  }
-  const useNums=bars.filter(b=>b.num!==null).length>=bars.length*0.5;
-  const out=[]; let last=null;
-  bars.forEach(b=>{
-    if(useNums && b.num!==null && last!==null && b.num>last+1 && b.num-last-1<=64 && out.length && !out[out.length-1].events.length) for(let r=0;r<b.num-last-1;r++) out.push({events:[], chords:[]});
-    out.push(b);
-    if(!useNums && b.multi>1) for(let r=0;r<b.multi-1;r++) out.push({events:[], chords:[]});
-    if(b.num!==null) last=b.num; else if(last!==null) last++;
-  });
-  return out;
-}
-function pdfDurations(evs, bx0, bx1, B, rhythm){
-  const k=evs.length; if(!k) return;
-  const xs=evs.map(e=>e.x), gaps=[];
-  for(let i=0;i<k;i++) gaps.push((i<k-1?xs[i+1]:bx1)-xs[i]);
-  const total=gaps.reduce((a,b)=>a+b,0)||1; let acc=0;
-  const rel=gaps.map(g=>{ const p=acc/total*B; acc+=g; return p; });
-  rel[0]=0;
-  quantize(evs, rel, B, rhythm==='auto' ? '8' : rhythm);
-}
-
-/* ---------- Beispiel (eigenes Riff) ---------- */
-/* Beispiel-Riff: js/kern/beispiel.js */
-
-/* ---------- Spuren ---------- */
-const TUNINGS=[['auto','Automatisch'],['E2 A2 D3 G3 B3 E4','Standard E A D G H E'],['D2 A2 D3 G3 B3 E4','Drop D'],
-  ['D#2 G#2 C#3 F#3 A#3 D#4','Halbton tiefer (Eb)'],['D2 G2 C3 F3 A3 D4','Ganzton tiefer (D)'],['C#2 G#2 C#3 F#3 A#3 D#4','Drop C#'],['C2 G2 C3 F3 A3 D4','Drop C'],
-  ['B1 F#2 B2 E3 G#3 C#4','Drop B'],['D2 A2 D3 G3 A3 D4','DADGAD'],['D2 G2 D3 G3 B3 D4','Open G'],['B1 E2 A2 D3 G3 B3 E4','7-Saiter H E A D G H E'],
-  ['E1 A1 D2 G2','Bass 4-Saiter'],['D1 A1 D2 G2','Bass Drop D'],['B0 E1 A1 D2 G2','Bass 5-Saiter'],['custom','Eigene …']];
-let tracks=[], seq=0, lastScore=null, note='';
-function newTrack(kind, props){
-  return Object.assign({id:++seq, kind, name:'Gitarre', text:'', tuningSel:'auto', custom:'E2 A2 D3 G3 B3 E4', capo:0, capoAuto:true,
-    octave:0, offset:0, role:'auto', roleTouched:false, active:true, info:'', warn:'', pattern:'beats', chordLen:'1'}, props);
-}
-function textTuning(t){
-  if(t.tuningSel==='custom') return tuningFromString(t.custom);
-  if(t.tuningSel!=='auto') return tuningFromString(t.tuningSel);
-  const P=t.parsed;
-  if(P.tuningLetters){ const tu=tuningFromLetters(P.tuningLetters); if(tu) return tu; }
-  if(P.tuningNamed) return tuningFromString(P.tuningNamed);
-  return null;
-}
-let needUI=false;
-function trackBars(t, o){
-  if(t.missing){ t.info=''; t.warn=t.missing; return []; }   // gespeicherte Datei noch nicht (wieder) gelesen
-  if(t.kind==='chords'){
-    if(t.parsedFor!==t.text){ t.parsed=parseTextTab(t.text); t.sheet=parseChordSheet(t.text); t.parsedFor=t.text; }
-    const P=t.parsed, tu=textTuning(t), capo=t.capoAuto && P.capo!==null ? P.capo : t.capo, shift=capo+tuneShift(tu);
-    const r=chordBars(t.sheet, o, {len:+t.chordLen||1, pattern:t.pattern||'beats', shift, octave:t.octave, role:t.role, maxN:o.maxNotes});
-    const pat=(PATTERNS.find(p=>p[0]===t.pattern)||PATTERNS[1])[1].replace(/ \(.*\)$/,'');
-    t.info = t.sheet.count ? `${t.sheet.count} Akkorde · ${r.bars.length} ${r.bars.length===1?'Takt':'Takte'} · Begleitung „${pat}“${shift?` · klingt ${shift>0?'+':'−'}${Math.abs(shift)} Halbtöne (Capo/Stimmung)`:''}` : '';
-    t.warn = !t.text.trim() ? 'Akkorde hier einfügen.' : !t.sheet.count ? 'Keine Akkorde erkannt. Akkordnamen sollten in eigenen Zeilen stehen, z. B. „Am   F   C   G“.' :
-      r.unknown ? `${r.unknown} unbekannte Akkordnamen übersprungen.` : '';
-    return r.bars;
-  }
-  if(t.kind==='text'){
-    if(t.parsedFor!==t.text){ t.parsed=parseTextTab(t.text); t.parsedFor=t.text; }
-    const P=t.parsed;
-    // Kein Tab, aber Akkorde: die Spur wird zur Akkord-Spur
-    if(!P.systems.length && t.text.trim()){
-      const sh=parseChordSheet(t.text);
-      if(sh.count>=2){
-        t.kind='chords'; t.parsedFor=null; if(t.example || /^Gitarre( \d+)?$/.test(t.name)) t.name='Akkorde'; t.example=false;
-        if(!t.roleTouched) t.role='auto';
-        needUI=true; note=` Kein Tab gefunden, aber ${sh.count} Akkorde: Spur „${t.name}“ macht daraus jetzt eine Klavierbegleitung.`;
-        return trackBars(t, o);
-      }
-    }
-    if(!t.roleTouched){ const n=P.systems[0]?P.systems[0].n:6; t.role=(n<=5||/bass/i.test(t.name))?'lh':'auto'; }
-    const tu=textTuning(t);
-    const capo=t.capoAuto && P.capo!==null ? P.capo : t.capo;
-    const r=textBars(P, {tuning:tu, capo, octave:t.octave, rhythms:t.rhythms}, o);
-    const ft=r.meta.firstTun;
-    const src = t.tuningSel!=='auto' ? 'gewählt' : ft && ft.src==='given' ? 'aus dem Text' : ft && ft.src==='labels' ? 'aus den Saitennamen' : 'Standard';
-    t.info = P.systems.length ? `${P.systems.length} ${P.systems.length===1?'Tab-Zeile':'Tab-Zeilen'} · ${r.bars.length} ${r.bars.length===1?'Takt':'Takte'} · ${r.meta.notes} Töne · Stimmung ${ft?tuningText(ft.tun):''} (${src})${capo?` · Capo ${capo}${t.capoAuto&&P.capo!==null?' (aus dem Text)':''}`:''}` : '';
-    t.warn = !t.text.trim() ? 'Tab hier einfügen.' : !P.systems.length ? 'Keine Tab-Zeilen erkannt. Es braucht 4 bis 8 untereinander stehende Saitenzeilen wie e|--3--|.' :
-      r.meta.noBars ? `Keine Taktstriche gefunden: je ${r.meta.cpb} Zeichen = 1 Takt (unter „Tabs ohne Taktstriche“ änderbar).` : '';
-    if(t.example && t.text===EXAMPLE) t.warn='Beispiel-Riff: ersetze den Text durch deinen eigenen Tab.';
-    return r.bars;
-  }
-  if(t.kind==='pdf'){
-    let tu=null;
-    if(t.tuningSel==='custom') tu=tuningFromString(t.custom);
-    else if(t.tuningSel!=='auto') tu=tuningFromString(t.tuningSel);
-    else if(t.parsed.tuningLetters) tu=tuningFromLetters(t.parsed.tuningLetters);
-    const bars=pdfBars(t.parsed, tu, t.capo, t.octave, o.B, o.rhythm, barRhythmMap(t.rhythms));
-    const ns=t.parsed.staves[0]?t.parsed.staves[0].nStrings:6;
-    const notes=bars.reduce((a,b)=>a+b.events.reduce((c,e)=>c+e.midi.length,0),0);
-    t.info=`${t.parsed.staves.length} Tab-Zeilen · ${bars.length} Takte · ${notes} Töne · Stimmung ${tuningText(tu||defaultTuning(ns))}${tu?'':' (Standard)'}`;
-    t.warn='';
-    return bars;
-  }
-  const g=t.gp;
-  t.info=`${g.bars.length} Takte · ${g.notes} Töne${g.tuning.length?` · Stimmung ${tuningText(g.tuning)}`:''}${g.capo?` · Capo ${g.capo}`:''} · Rhythmus aus der Datei`;
-  t.warn='';
-  if(!t.octave) return g.bars;
-  return g.bars.map(b=>Object.assign({}, b, {events:b.events.map(e=>Object.assign({}, e, {midi:e.midi.map(m=>m+t.octave), tied:e.tied.map(m=>m+t.octave)}))}));
-}
-function opts(){
-  const tv=$('time').value; const [num,den]=(tv==='auto'?'4/4':tv).split('/').map(Number);
-  return {ts:{num,den}, B:num*4/den, split:+$('split').value, perLine:$('perLine').value, rhythm:$('rhythm').value, key:$('key').value,
-    transpose:+$('transpose').value, maxNotes:+$('maxNotes').value, maxSpan:+$('maxSpan').value, repeats:$('repeats').value,
-    chords:$('chords').value==='1', sections:$('sections').value==='1', cpb:+$('cpb').value};
-}
-
-/* ---------- Spurenliste ---------- */
-function roleOptions(kind){ return kind==='chords' ? '<option value="auto">Beide Hände</option><option value="rh">Nur Griffe rechts</option><option value="lh">Nur Bass links</option>'
-  : '<option value="auto">Beide (nach Teilung)</option><option value="rh">Nur rechte Hand</option><option value="lh">Nur linke Hand</option>'; }
-function renderTracks(){
-  const host=$('tracks'); host.innerHTML='';
-  if(!tracks.length){ host.innerHTML='<p class="empty">Noch keine Spur. Füge einen Tab ein oder lade eine Datei.</p>'; return; }
-  tracks.forEach((t,i)=>{
-    const el=document.createElement('article'); el.className='trk'+(t.active?'':' off'); el.dataset.id=t.id;
-    const src = t.kind==='gp' ? 'Guitar-Pro-Datei' : t.kind==='pdf' ? 'Tab-PDF' : '';
-    el.innerHTML=`
-      <div class="head">
-        <span class="num" title="Priorität ${i+1}">${i+1}</span>
-        <input type="text" id="n${t.id}" data-f="name" value="${escH(t.name)}" aria-label="Name der Spur" autocomplete="off">
-        <button class="ic" data-a="up" ${i===0?'disabled':''} aria-label="Höher priorisieren">▲</button>
-        <button class="ic" data-a="down" ${i===tracks.length-1?'disabled':''} aria-label="Niedriger priorisieren">▼</button>
-        <button class="ic del" data-a="del" aria-label="Spur entfernen">✕</button>
-      </div>
-      ${t.kind==='text' ? `<textarea id="x${t.id}" data-f="text" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off" aria-label="Tab-Text" placeholder="Tab hier einfügen, z. B.&#10;e|-----0---|&#10;B|---1---1-|&#10;…">${escH(t.text)}</textarea>` :
-        t.kind==='chords' ? `<textarea id="x${t.id}" data-f="text" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off" aria-label="Akkord-Sheet" placeholder="Akkorde mit oder ohne Liedtext einfügen, z. B.&#10;[Verse]&#10;Am          F&#10;Liedtext …&#10;C           G&#10;| Am | F | C G |">${escH(t.text)}</textarea>` : `<p class="src">${src} · ${escH(t.file||'')}</p>`}
-      <div class="grid">
-        <label>Hand<select id="r${t.id}" data-f="role">${roleOptions(t.kind)}</select></label>
-        ${t.kind==='chords' ? `<label>Begleitung<select id="p${t.id}" data-f="pattern">${PATTERNS.map(([v,l])=>`<option value="${v}">${escH(l)}</option>`).join('')}</select></label>
-        <label>Akkorddauer<select id="d${t.id}" data-f="chordLen"><option value="1">1 Takt</option><option value="0.5">½ Takt</option><option value="2">2 Takte</option></select></label>` : ''}
-        ${t.kind!=='gp' ? `<label>Stimmung<select id="s${t.id}" data-f="tuningSel">${TUNINGS.map(([v,l])=>`<option value="${escH(v)}">${escH(l)}</option>`).join('')}</select></label>
-        <label>Capo<input type="number" id="c${t.id}" data-f="capo" min="0" max="12" inputmode="numeric" value="${t.kind!=='pdf'&&t.capoAuto&&t.parsed&&t.parsed.capo!==null?t.parsed.capo:t.capo}"></label>` : ''}
-        <label>Oktave<select id="o${t.id}" data-f="octave"><option value="0">Klingend</option><option value="12">+1 Oktave</option><option value="-12">−1 Oktave</option><option value="24">+2 Oktaven</option></select></label>
-        <label>Takt-Versatz<input type="number" id="v${t.id}" data-f="offset" min="-64" max="64" inputmode="numeric" value="${t.offset}" title="Positiv: Spur setzt so viele Takte später ein"></label>
-        <label class="chk"><input type="checkbox" id="a${t.id}" data-f="active" ${t.active?'checked':''}> verwenden</label>
-      </div>
-      ${t.kind!=='gp' && t.tuningSel==='custom' ? `<label>Eigene Stimmung, tiefste Saite zuerst<input type="text" id="u${t.id}" data-f="custom" value="${escH(t.custom)}" placeholder="z. B. D2 A2 D3 G3 B3 E4" autocomplete="off"></label>` : ''}
-      <p class="info"></p>`;
-    el.querySelector('[data-f=role]').value=t.role;
-    el.querySelector('[data-f=octave]').value=String(t.octave);
-    const ts=el.querySelector('[data-f=tuningSel]'); if(ts) ts.value=t.tuningSel;
-    const pt=el.querySelector('[data-f=pattern]'); if(pt) pt.value=t.pattern||'beats';
-    const cl=el.querySelector('[data-f=chordLen]'); if(cl) cl.value=t.chordLen||'1';
-    el.querySelectorAll('[data-f]').forEach(inp=>{
-      const f=inp.dataset.f;
-      const typing = f==='name'||f==='text'||f==='custom';
-      inp.addEventListener(typing?'input':'change', ()=>{
-        if(f==='active') t.active=inp.checked;
-        else if(f==='capo'){ t.capo=Math.max(0,Math.min(12,parseInt(inp.value,10)||0)); t.capoAuto=false; }
-        else if(f==='octave'||f==='offset') t[f]=parseInt(inp.value,10)||0;
-        else if(f==='role'){ t.role=inp.value; t.roleTouched=true; }
-        else t[f]=inp.value;
-        if(f==='name'){ save(); return; }
-        if(f==='custom' && !tuningFromString(t.custom)) return;
-        if(f==='tuningSel'||f==='active'){ renderTracks(); render(); return; }
-        if(typing) schedule(); else render();
-      });
-    });
-    el.querySelectorAll('[data-a]').forEach(b=>b.addEventListener('click',()=>{
-      const a=b.dataset.a;
-      if(a==='up' && i>0) [tracks[i-1],tracks[i]]=[tracks[i],tracks[i-1]];
-      if(a==='down' && i<tracks.length-1) [tracks[i+1],tracks[i]]=[tracks[i],tracks[i+1]];
-      if(a==='del') tracks.splice(i,1);
-      renderTracks(); render();
-    }));
-    host.appendChild(el);
-  });
-  updateTrackInfo();
-}
-function updateTrackInfo(){
-  tracks.forEach(t=>{
-    const el=document.querySelector(`.trk[data-id="${t.id}"]`); if(!el) return;
-    const p=el.querySelector('.info'); p.textContent=t.info||'';
-    if(t.warn){ const w=document.createElement('span'); w.className='w'; w.textContent=t.warn; p.appendChild(w); }
-    const r=el.querySelector('[data-f=role]'); if(r && r.value!==t.role) r.value=t.role;
-    const c=el.querySelector('[data-f=capo]');
-    if(c && (t.kind==='text'||t.kind==='chords') && t.capoAuto && t.parsed && document.activeElement!==c) c.value=t.parsed.capo!==null?t.parsed.capo:t.capo;
-  });
-}
-
-/* ---------- Berechnen & Zeichnen ---------- */
-let timer=null;
-function schedule(){ clearTimeout(timer); timer=setTimeout(render, 350); }
-function setButtons(on){ ['btnPlay','btnPrint','btnXml','btnMidi','btnCopy'].forEach(id=>$(id).disabled=!on); }
-function render(){
-  clearTimeout(timer);
-  stopPlay();
-  try{
-    const o=opts();
-    const pm=pianoOpts();
-    const act=tracks.filter(t=>t.active);
-    const list=act.map(t=>{ let bars=trackBars(t,o); if(o.repeats==='expand') bars=expandBars(bars); return {bars, role:t.role, offset:t.offset}; });
-    tracks.filter(t=>!t.active).forEach(t=>{ try{ trackBars(t,o); }catch(e){} });
-    if(needUI){
-      needUI=false;
-      const ae=document.activeElement, id=ae && ae.id, pos=ae && ae.selectionStart;
-      renderTracks();
-      const back=id && $(id); if(back){ back.focus(); try{ back.setSelectionRange(pos,pos); }catch(e){} }
-    }
-    updateTrackInfo();
-    save();
-    if(!act.length){ lastScore=null; drawScore(false); setButtons(false); setStatus(tracks.length?'Alle Spuren sind ausgeschaltet.':''); return; }
-    const {bars, inN, outN}=mergeTracks(list, o);
-    barSrc=barSources(list, bars.length).map(a=>a.map(x=>Object.assign(x,{t:act[x.k]})).filter(x=>x.t.kind==='text'||x.t.kind==='pdf'));
-    if(pm) pianoMode(bars, o, pm);
-    const all=bars.flatMap(b=>[...b.hands.rh, ...b.hands.lh].flatMap(e=>e.midi));
-    if(!all.length){ lastScore=null; drawScore(false); setButtons(false); setStatus('Noch keine Töne erkannt.', true); return; }
-    const fifths=o.key==='auto' ? detectKey(all) : +o.key;
-    transposeChords(bars, o.transpose, fifths);
-    lastScore={bars, fifths, o};
-    uebenBars();
-    drawScore(false);
-    setButtons(true);
-    const dropped=inN-outN;
-    setStatus(`${act.length} ${act.length===1?'Spur':'Spuren'} → ${bars.length} Takte, ${outN} Töne im Klaviersatz`+(dropped>0?` (${dropped} doppelte oder unspielbare Töne weggelassen).`:'.')+note);
-    note='';
-  }catch(e){ console.error(e); setStatus('Fehler beim Umrechnen: '+(e && e.message || e), true); }
-}
-function makeNotes(dur, keys, clef, rest, on){
-  return splitDur(dur, on).map(([v,code,dots,trip])=>{
-    const k = rest ? [code==='w' ? (clef==='treble'?'d/5':'f/3') : (clef==='treble'?'b/4':'d/3')] : keys;
-    const n=new VF.StaveNote({clef, keys:k, duration:code+(rest?'r':''), dots, auto_stem:!rest});
-    if(dots){ try{ VF.Dot.buildAndAttach([n],{all:true}); }catch(e){ for(let i=0;i<keys.length;i++) n.addModifier(new VF.Dot(), i); } }
-    n._u=Math.round(v*24); n._trip=!!trip;
-    return n;
-  });
-}
-let layout=[];
-function drawScore(forPrint){
-  const box=$('score'); box.innerHTML=''; layout=[]; hlEl=null;
-  const reopen=menuGi; menuGi=-1; $('barHint').hidden=true;
-  const S=lastScore;
-  if(!S){ box.innerHTML='<p class="ph">Hier erscheinen die Klaviernoten.</p>'; return; }
-  const {bars, fifths, o}=S;
-  const PM=bars.some(b=>b.pedal && b.pedal.length) ? pedalMarks(bars) : null;
-  const title=$('title').value.trim();
-  if(title){ const h=document.createElement('h2'); h.textContent=title; box.appendChild(h); }
-  const sub=document.createElement('div'); sub.className='sub';
-  const act=tracks.filter(t=>t.active), onlyChords=act.length && act.every(t=>t.kind==='chords'), someChords=act.some(t=>t.kind==='chords');
-  sub.textContent=(onlyChords ? 'Klavierbegleitung aus Akkorden' : someChords ? 'Klavier · aus Gitarren-Tabulatur und Akkorden' : 'Klavier · aus Gitarren-Tabulatur übertragen')+(o.transpose?` · um ${o.transpose>0?'+':'−'}${Math.abs(o.transpose)} Halbtöne transponiert`:'');
-  box.appendChild(sub);
-  const W=forPrint ? 1000 : Math.max(300, Math.floor(box.clientWidth||800));
-  let per=o.perLine==='auto' ? Math.floor((W-60)/185) : +o.perLine;
-  per=Math.max(1, Math.min(per, 6, Math.floor((W-60)/140)));
-  if(forPrint) per=Math.min(per,4);
-  const keySpec=VFKEY[fifths], nAcc=Math.abs(fifths);
-  const prev={treble:null, bass:null}; let mid=0;
-  const TY=90, BY=200, C=VF.StaveConnector.type;
-  for(let s=0;s*per<bars.length;s++){
-    const div=document.createElement('div'); div.className='sys'; box.appendChild(div);
-    const renderer=new VF.Renderer(div, VF.Renderer.Backends.SVG); renderer.resize(W, 400);
-    const ctx=renderer.getContext();
-    const base=s*per, chunk=bars.slice(base, base+per);
-    const tsShow=chunk.map((b,i)=>{ const p=bars[base+i-1]; return !p || p.ts.num!==b.ts.num || p.ts.den!==b.ts.den; });
-    const extra=42+nAcc*10+(tsShow[0]?26:0);
-    const tsX=tsShow.map((v,i)=>i>0&&v?26:0);
-    const mw=(W-8-extra-tsX.reduce((a,b)=>a+b,0))/per;
-    let x=4, tTop=0, bBot=0; const marks=[];
-    const ped={list:[], low:0};
-    chunk.forEach((bar,i)=>{
-      const gi=base+i, w=mw+(i===0?extra:0)+tsX[i], isLast=gi===bars.length-1;
-      const ts=new VF.Stave(x,TY,w), bs=new VF.Stave(x,BY,w);
-      if(i===0){ ts.addClef('treble').addKeySignature(keySpec); bs.addClef('bass').addKeySignature(keySpec); }
-      if(tsShow[i]){ const sig=bar.ts.num+'/'+bar.ts.den; ts.addTimeSignature(sig); bs.addTimeSignature(sig); }
-      if(gi>0) ts.setMeasure(gi+1);
-      if(bar.repStart){ ts.setBegBarType(VF.Barline.type.REPEAT_BEGIN); bs.setBegBarType(VF.Barline.type.REPEAT_BEGIN); }
-      if(bar.repEnd){ ts.setEndBarType(VF.Barline.type.REPEAT_END); bs.setEndBarType(VF.Barline.type.REPEAT_END); }
-      else if(isLast){ ts.setEndBarType(VF.Barline.type.END); bs.setEndBarType(VF.Barline.type.END); }
-      if(bar.alt){
-        const pa=i>0 && bars[gi-1].alt===bar.alt, na=i<chunk.length-1 && bars[gi+1] && bars[gi+1].alt===bar.alt, T=VF.Volta.type;
-        ts.setVoltaType(!pa&&!na?T.BEGIN_END:!pa?T.BEGIN:!na?T.END:T.MID, altText(bar.alt), -6);
-      }
-      const start=Math.max(ts.getNoteStartX(), bs.getNoteStartX()); ts.setNoteStartX(start); bs.setNoteStartX(start);
-      ts.setContext(ctx).draw(); bs.setContext(ctx).draw();
-      tTop=ts.getYForLine(0); bBot=bs.getYForLine(4);
-      if(i===0){ new VF.StaveConnector(ts,bs).setType(C.BRACE).setContext(ctx).draw(); new VF.StaveConnector(ts,bs).setType(C.SINGLE_LEFT).setContext(ctx).draw(); }
-      else if(bar.repStart) new VF.StaveConnector(ts,bs).setType(C.BOLD_DOUBLE_LEFT).setContext(ctx).draw();
-      new VF.StaveConnector(ts,bs).setType(isLast||bar.repEnd?C.BOLD_DOUBLE_RIGHT:C.SINGLE_RIGHT).setContext(ctx).draw();
-
-      const tn=[], bn=[], ties=[], xties=[]; mid++;
-      [['treble',tn,'rh'],['bass',bn,'lh']].forEach(([clef,arr,h])=>{
-        bar.hands[h].forEach(ev=>{
-          const rest=!ev.midi.length;
-          const keys=rest ? [clef==='treble'?'b/4':'d/3'] : ev.midi.map(m=>vfKey(spell(m,fifths)));
-          const ns=makeNotes(ev.dur, keys, clef, rest, ev.on);
-          ev._vf=ns[0];
-          if(!rest && ns.length>1) for(let k=0;k<ns.length-1;k++) ties.push([ns[k],ns[k+1],ev.midi.length]);
-          const pv=prev[clef];
-          if(!rest && ev.tied.length && pv){
-            const fi=[], li=[];
-            ev.tied.forEach(m=>{ const a=pv.midi.indexOf(m), b=ev.midi.indexOf(m); if(a>=0 && b>=0){ fi.push(a); li.push(b); } });
-            if(fi.length) xties.push({from:pv.note, to:ns[0], fi, li, same:pv.mid===mid});
-          }
-          prev[clef]=rest ? null : {note:ns[ns.length-1], midi:ev.midi, mid};
-          arr.push(...ns);
-        });
-      });
-      // Triolen vor dem Formatieren anlegen, sie ändern die Notenlängen
-      const tuplets=[];
-      [tn,bn].forEach(arr=>{
-        const tm=tupletMarks(arr.map(n=>({trip:n._trip, u:n._u}))); let g=null;
-        arr.forEach((n,i)=>{
-          if(tm[i]&1) g=[];
-          if(g) g.push(n);
-          if(tm[i]&2 && g){ const beamable=g.every(x=>!x.isRest() && x._u<16); tuplets.push(new VF.Tuplet(g,{num_notes:3, notes_occupied:2, bracketed:!beamable})); g=null; }
-        });
-      });
-      const mk=ns=>{ const v=new VF.Voice({num_beats:bar.ts.num, beat_value:bar.ts.den}).setMode(VF.Voice.Mode.SOFT); v.addTickables(ns); return v; };
-      const tv=mk(tn), bv=mk(bn);
-      try{ VF.Accidental.applyAccidentals([tv],keySpec); VF.Accidental.applyAccidentals([bv],keySpec); }catch(e){}
-      const bopt=bar.ts.den===8 && bar.ts.num%3===0 ? {groups:[new VF.Fraction(3,8)]} : {};
-      const beams=[...VF.Beam.generateBeams(tn,bopt), ...VF.Beam.generateBeams(bn,bopt)];
-      const beamed=new Set(beams.flatMap(b=>b.getNotes()));
-      [...tn, ...bn].forEach(n=>{ if(!beamed.has(n) && !n.isRest() && typeof n.autoStem==='function') n.autoStem(); });
-      new VF.Formatter().joinVoices([tv]).joinVoices([bv]).format([tv,bv], Math.max(40, ts.getNoteEndX()-start-12));
-      tv.draw(ctx,ts); bv.draw(ctx,bs);
-      if(PM && PM[gi].length) pedalAnchors(PM[gi], bar, bs, bn, x+w, ped);
-      beams.forEach(b=>b.setContext(ctx).draw());
-      tuplets.forEach(t=>t.setContext(ctx).draw());
-      ties.forEach(([a,b,n])=>{ const idx=[...Array(n).keys()]; new VF.StaveTie({first_note:a, last_note:b, first_indices:idx, last_indices:idx}).setContext(ctx).draw(); });
-      xties.forEach(t=>{
-        try{
-          if(t.same || i>0) new VF.StaveTie({first_note:t.from, last_note:t.to, first_indices:t.fi, last_indices:t.li}).setContext(ctx).draw();
-          else {
-            new VF.StaveTie({first_note:t.from, last_note:null, first_indices:t.fi, last_indices:t.fi}).setContext(t.from.getContext()).draw();
-            new VF.StaveTie({first_note:null, last_note:t.to, first_indices:t.li, last_indices:t.li}).setContext(ctx).draw();
-          }
-        }catch(e){}
-      });
-      let top=ts.getYForLine(0)-10;
-      tn.forEach(n=>{ try{ const bb=n.getBoundingBox(); if(bb) top=Math.min(top, bb.getY()-8); }catch(e){} });
-      if(bar.alt) top=Math.min(top, ts.getYForLine(0)-34);
-      ctx.save(); ctx.setFillStyle('#111');
-      if(o.chords && bar.chords.length){
-        ctx.setFont('Arial',14,'bold');
-        bar.chords.forEach(c=>{
-          const ev=bar.hands.rh.find(e=>e.on<=c.on+EPS && c.on<e.on+e.dur-EPS) || bar.hands.lh.find(e=>e.on<=c.on+EPS && c.on<e.on+e.dur-EPS);
-          ctx.fillText(c.text, ev && ev._vf ? ev._vf.getAbsoluteX()-2 : x+14, top);
-        });
-        top-=20;
-      }
-      if(o.sections && bar.label){ ctx.setFont('Arial',15,'bold'); ctx.fillText(bar.label, x+(i===0?2:8), top-2); }
-      if(bar.repEnd && bar.times>2){ ctx.setFont('Arial',13,'normal','italic'); ctx.fillText(bar.times+'×', x+w-30, ts.getYForLine(0)-8); }
-      ctx.restore();
-      marks.push({gi, x, w});
-      x+=w;
-    });
-    if(ped.list.length) drawPedal(ctx, ped, x);
-    const svg=div.querySelector('svg');
-    let y0=0, h=400;
-    try{ const bb=svg.getBBox(); y0=Math.floor(bb.y-8); h=Math.ceil(bb.height+16); }catch(e){}
-    svg.setAttribute('viewBox', `0 ${y0} ${W} ${h}`); svg.setAttribute('width', W); svg.setAttribute('height', h);
-    svg.style.width=''; svg.style.height='';
-    const t0=tTop-14, t1=bBot+14;
-    marks.forEach(m=>{ layout[m.gi]={div, l:m.x/W*100, w:m.w/W*100, t:(t0-y0)/h*100, h:(t1-t0)/h*100}; });
-  }
-  if(!forPrint) syncBarUI(reopen);
-}
-/* Pedalzeichen unter dem Bass-System (Klavier-Modus): „Ped.“, durchgezogene Linie, Kerbe beim Wechsel.
-   Gesammelt wird je Zeile, damit die Linie über die Taktstriche läuft. */
-function pedalAnchors(marks, bar, bs, bn, endX, ped){
-  const B=bar.ts.num*4/bar.ts.den;
-  bn.forEach(n=>{ try{ const bb=n.getBoundingBox(); if(bb) ped.low=Math.max(ped.low, bb.getY()+bb.getH()-bs.getYForLine(4)); }catch(e){} });
-  marks.forEach(m=>{
-    let px=null;
-    for(const h of ['lh','rh']){ const e=bar.hands[h].find(e=>Math.abs(e.on-m.t)<EPS && e._vf); if(e){ px=e._vf.getAbsoluteX(); break; } }
-    if(px===null) px = m.t>=B-EPS ? endX-6 : bs.getNoteStartX()+(endX-bs.getNoteStartX())*m.t/B;
-    ped.list.push({x:px, type:m.type, bs});
-  });
-}
-function drawPedal(ctx, ped, endX){
-  const pn=[], anchor=(x,bs)=>({x, getAbsoluteX(){ return this.x; }, checkStave:()=>bs});
-  ped.list.forEach(p=>{
-    const down=pn.length%2===1, a=anchor(p.x, p.bs);
-    if(p.type==='change' && down) pn.push(a,a);
-    else if(p.type==='stop' ? down : !down) pn.push(a);
-  });
-  if(pn.length%2===1) pn.push(anchor(endX-6, ped.list[ped.list.length-1].bs));
-  // VexFlow verlangt aufsteigende Punkte: nach „Ped.“ etwa 26 px Platz, nach einer Kerbe 5 px
-  let e=-Infinity;
-  pn.forEach((a,k)=>{ if(a.x<e) a.x=e; e = k%2===0 ? a.x+(pn[k-1]===a?5:26) : a.x+(pn[k+1]===a?-5:0); });
-  try{
-    const pm=new VF.PedalMarking(pn); pm.setType(VF.PedalMarking.type.MIXED);
-    pm.setLine(Math.max(0, Math.ceil((ped.low-11)/10)));
-    pm.setContext(ctx).draw();
-  }catch(err){ console.warn('Pedalzeichen:', err); }
-}
-
-/* ---------- Anhören ---------- */
-let ac=null, play=null, hlEl=null;
-const reduced=window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-function highlight(gi){
-  const L=layout[gi];
-  if(!L){ if(hlEl) hlEl.style.display='none'; return; }
-  if(!hlEl || hlEl.parentNode!==L.div){
-    if(hlEl) hlEl.remove();
-    hlEl=document.createElement('div'); hlEl.className='hl'; L.div.appendChild(hlEl);
-    const r=L.div.getBoundingClientRect();
-    if(r.top<0 || r.bottom>window.innerHeight) L.div.scrollIntoView({block:'nearest', behavior:reduced?'auto':'smooth'});
-  }
-  Object.assign(hlEl.style,{display:'block', left:L.l+'%', width:L.w+'%', top:L.t+'%', height:L.h+'%'});
-}
-function voice(n, t0, out, live){
-  const st=t0+n.st, en=t0+Math.max(n.en, n.st+0.12);
-  const f=440*Math.pow(2,(n.m-69)/12), peak=n.m<48?0.55:0.42;
-  const g=ac.createGain(); g.connect(out);
-  g.gain.setValueAtTime(0,st); g.gain.linearRampToValueAtTime(peak,st+0.006);
-  g.gain.setTargetAtTime(peak*0.22,st+0.006,0.55); g.gain.setTargetAtTime(0,en,0.07);
-  const o1=ac.createOscillator(); o1.type='triangle'; o1.frequency.value=f; o1.connect(g);
-  const o2=ac.createOscillator(); o2.type='sine'; o2.frequency.value=f*2;
-  const g2=ac.createGain(); g2.gain.value=0.3; o2.connect(g2); g2.connect(g);
-  [o1,o2].forEach(o=>{ o.start(st); o.stop(en+0.6); o._end=en+0.6; live.push(o); });
-}
-// Klavierklang (Salamander Grand Piano): wird erst beim ersten Anhören geladen, nur die Töne, die das Stück braucht
-const KLANG='klang/salamander/', piano={}, pianoLoad={};
-let decodeQ=Promise.resolve();
-function loadSamples(names){
-  return Promise.all(names.map(k=>pianoLoad[k] || (pianoLoad[k]=fetch(KLANG+k+'.mp3')
-    .then(r=>{ if(!r.ok) throw new Error('HTTP '+r.status); return r.arrayBuffer(); })
-    .then(buf=>{ // nacheinander entpacken, damit nie alle langen Aufnahmen zugleich im Speicher liegen
-      const p=decodeQ.then(()=>new Promise((res,rej)=>{ const q=ac.decodeAudioData(buf,res,rej); if(q && q.catch) q.catch(()=>{}); })).then(trimSample);
-      decodeQ=p.catch(()=>{}); return p;
-    })
-    .then(b=>{ piano[k]=b; }, e=>{ delete pianoLoad[k]; throw e; }))));
-}
-function trimSample(b){ // Stille am Anfang (mp3-Vorlauf) weg, auf höchstens 6 s kürzen und ausblenden: spart Speicher, wichtig fürs iPad
-  const sr=b.sampleRate, d=b.getChannelData(0), max=Math.floor(sr*6), fade=sr;
-  let off=0; for(let i=0, n=Math.min(d.length, Math.floor(sr*0.15)); i<n; i++) if(Math.abs(d[i])>0.004){ off=Math.max(0, i-24); break; }
-  const len=Math.min(b.length-off, max), out=ac.createBuffer(b.numberOfChannels, len, sr);
-  for(let c=0;c<b.numberOfChannels;c++){
-    const x=out.getChannelData(c); x.set(b.getChannelData(c).subarray(off, off+len));
-    if(b.length-off>max) for(let i=0;i<fade;i++) x[len-fade+i]*=1-i/fade;
-  }
-  return out;
-}
-function pianoVoice(n, t0, out, live){
-  const s=sampleFor(n.m), buf=piano[s.name];
-  if(!buf){ voice(n, t0, out, live); return; }
-  const st=t0+n.st, en=t0+Math.max(n.en, n.st+0.1);
-  const src=ac.createBufferSource(); src.buffer=buf; src.playbackRate.value=s.rate;
-  const g=ac.createGain(); g.gain.setValueAtTime(0.9, st); g.gain.setTargetAtTime(0, en, 0.09);
-  src.connect(g); g.connect(out);
-  const stop=Math.min(en+0.8, st+buf.duration/s.rate);
-  src.start(st); src.stop(stop); src._end=stop; live.push(src);
-}
-function clickVoice(c, t0, out, live){
-  const st=t0+c.t, o=ac.createOscillator(), g=ac.createGain();
-  o.frequency.value=c.down?1760:1175;
-  g.gain.setValueAtTime(0,st); g.gain.linearRampToValueAtTime(c.down?0.9:0.6,st+0.002); g.gain.exponentialRampToValueAtTime(0.001,st+0.07);
-  o.connect(g); g.connect(out); o.start(st); o.stop(st+0.08); o._end=st+0.08; live.push(o);
-}
-const handOn=(h, mode)=>mode==='both' || mode===h ? 1 : 0;
-function startPlay(){
-  if(play){ stopPlay(); return; }
-  if(!lastScore) return;
-  try{ ac=ac || new (window.AudioContext||window.webkitAudioContext)(); }catch(e){ setStatus('Dieser Browser kann keinen Ton abspielen.', true); return; }
-  try{ if(navigator.audioSession) navigator.audioSession.type='playback'; }catch(e){} // iPhone/iPad: auch bei Stummschaltung hörbar
-  if(ac.resume) ac.resume().catch(()=>{});
-  const U=uebenOpts();
-  const plan=playPlan(lastScore.bars, {bpm:bpmNow(), speed:U.speed, from:U.from, to:U.to, countIn:U.countIn});
-  if(!(plan.len>0)) return;
-  const me=play={wait:true};
-  $('btnPlay').textContent='■ Stopp';
-  const go=()=>{ if(play===me) runPlan(plan, U); };
-  const need=U.sound==='piano' ? [...new Set(plan.notes.map(n=>sampleFor(n.m).name))].filter(k=>!piano[k]) : [];
-  if(!need.length){ go(); return; }
-  const st=$('status'), msg=st.textContent, err=st.className==='err', wait='Lade Klavierklang …';
-  setStatus(wait);
-  loadSamples(need).then(()=>{ if(st.textContent===wait) setStatus(msg, err); go(); }, e=>{
-    console.warn('Klavierklang:', e);
-    setStatus('Der Klavierklang ließ sich nicht laden, darum klingt es einfacher. Einmal mit Internet anhören, danach klappt er auch offline.', true);
-    go();
-  });
-}
-function runPlan(plan, U){
-  const t0=ac.currentTime+0.12;
-  const master=ac.createGain(); master.gain.value=U.sound==='piano' ? 0.7 : 0.3;
-  const comp=ac.createDynamicsCompressor(); master.connect(comp); comp.connect(ac.destination);
-  const hg={};
-  for(const h of ['rh','lh']){ hg[h]=ac.createGain(); hg[h].gain.value=handOn(h, $('hands').value); hg[h].connect(master); }
-  const sing=U.sound==='piano' ? pianoVoice : voice;
-  const live=[]; let ni=0, ci=0, pass=0;
-  const tick=()=>{
-    const now=ac.currentTime-t0, ahead=now+0.6, loop=$('loop').checked;
-    while(ci<plan.clicks.length && plan.clicks[ci].t<ahead){ clickVoice(plan.clicks[ci], t0, master, live); ci++; }
-    for(;;){
-      const base=plan.pre+pass*plan.len;
-      if(ni<plan.notes.length){ const n=plan.notes[ni]; if(base+n.st>=ahead) break; sing(n, t0+base, hg[n.h], live); ni++; }
-      else if(loop && base+plan.len<ahead){ pass++; ni=0; }
-      else break;
-    }
-    const c=ac.currentTime; let k=0; for(const x of live) if(x._end>c) live[k++]=x; live.length=k;
-    if(!loop && now>plan.pre+(pass+1)*plan.len+0.4) stopPlay();
-  };
-  play={master, live, hg, iv:setInterval(tick,100), raf:0};
-  tick();
-  let cur=-2;
-  const frame=()=>{
-    if(!play) return;
-    const now=ac.currentTime-t0, bi=now<plan.pre+(pass+1)*plan.len ? planBar(plan, now, true) : -1;
-    if(bi!==cur){ cur=bi; highlight(bi); }
-    play.raf=requestAnimationFrame(frame);
-  };
-  play.raf=requestAnimationFrame(frame);
-}
-function stopPlay(){
-  if(!play) return;
-  clearInterval(play.iv); cancelAnimationFrame(play.raf);
-  try{ play.master.disconnect(); }catch(e){}
-  (play.live||[]).forEach(o=>{ try{ o.stop(); }catch(e){} });
-  play=null; highlight(-1);
-  $('btnPlay').textContent='▶ Anhören';
-}
-function replay(){ if(play){ stopPlay(); startPlay(); } }
-
-/* ---------- Üben: Tempo, Einzähler, Schleife, Hände, Klang ---------- */
-const UKEY='tabklavier.ueben', U_IDS=['speed','countIn','hands','sound'];
-function bpmNow(){ return Math.max(30, Math.min(300, +$('bpm').value || 96)); }
-function uebenOpts(){
-  const bar=id=>Math.max(0, parseInt($(id).value,10)||0);
-  return {speed:(+$('speed').value||100)/100, countIn:+$('countIn').value, sound:$('sound').value, from:bar('from'), to:bar('to')};
-}
-function showSpeed(){ const p=+$('speed').value||100; $('speedOut').textContent=`${p} % · ${Math.round(bpmNow()*p/100)} BPM`; }
-function matchSection(){ const v=($('from').value||'')+'-'+($('to').value||''), sel=$('section'); sel.value=[...sel.options].some(o=>o.value===v) ? v : ''; }
-function uebenBars(){ // nach jedem Umrechnen: Abschnitte und Taktbereich an das Stück anpassen
-  const n=lastScore ? lastScore.bars.length : 0, sel=$('section');
-  sel.innerHTML='<option value="">Ganzes Stück</option>'+(lastScore ? sectionRanges(lastScore.bars) : []).map(s=>
-    `<option value="${s.from}-${s.to}">${escH(s.label)} (${s.to>s.from ? `Takt ${s.from}–${s.to}` : `Takt ${s.from}`})</option>`).join('');
-  ['from','to'].forEach(id=>{ const el=$(id); el.max=n||''; if(+el.value>n) el.value=''; });
-  matchSection(); showSpeed();
-}
-function saveUeben(){ try{ const s={open:$('ueben').open}; U_IDS.forEach(id=>s[id]=$(id).value); localStorage.setItem(UKEY, JSON.stringify(s)); }catch(e){} }
-function restoreUeben(){
-  try{
-    const s=JSON.parse(localStorage.getItem(UKEY)||'null'); if(!s) return;
-    U_IDS.forEach(id=>{ const el=$(id), v=s[id]; if(v!==undefined && (el.tagName!=='SELECT' || [...el.options].some(o=>o.value===String(v)))) el.value=String(v); });
-    if(s.open) $('ueben').open=true;
-  }catch(e){}
-}
-$('speed').addEventListener('input', showSpeed);
-$('speed').addEventListener('change', ()=>{ saveUeben(); replay(); });
-$('bpm').addEventListener('input', showSpeed);
-$('countIn').addEventListener('change', saveUeben);
-$('sound').addEventListener('change', ()=>{ saveUeben(); replay(); });
-$('hands').addEventListener('change', ()=>{
-  saveUeben();
-  if(play && play.hg) for(const h of ['rh','lh']) play.hg[h].gain.setTargetAtTime(handOn(h, $('hands').value), ac.currentTime, 0.02);
-});
-$('section').addEventListener('change', ()=>{ const [a,b]=$('section').value.split('-'); $('from').value=a||''; $('to').value=b||''; replay(); });
-['from','to'].forEach(id=>$(id).addEventListener('change', ()=>{ matchSection(); replay(); }));
-$('ueben').addEventListener('toggle', saveUeben);
-
-/* ---------- Rhythmus je Takt: Takt antippen ---------- */
-let barSrc=[], menuGi=-1, menuFocus=null;
-const rhythmName=r=>(BAR_RHYTHMS.find(x=>x[0]===r)||['',r])[1];
-function ownRhythms(srcs){ return [...new Set(srcs.filter(x=>x.bar.rhythm).map(x=>rhythmName(x.bar.rhythm)))]; }
-/* Nach dem Zeichnen: über jeden Takt mit Text- oder PDF-Tönen eine unsichtbare Schaltfläche legen */
-function syncBarUI(reopen){
-  layout.forEach((L,gi)=>{
-    const srcs=barSrc[gi]; if(!L || !srcs || !srcs.length) return;
-    const own=ownRhythms(srcs);
-    const b=document.createElement('button'); b.type='button'; b.className='rtap'; b.dataset.gi=gi;
-    b.setAttribute('aria-label', `Takt ${gi+1}: Rhythmus ändern${own.length?` (jetzt ${own.join(', ')})`:''}`);
-    b.setAttribute('aria-haspopup','dialog'); b.setAttribute('aria-expanded','false');
-    Object.assign(b.style, {left:L.l+'%', width:L.w+'%', top:L.t+'%', height:L.h+'%'});
-    if(own.length){ const m=document.createElement('span'); m.className='rmark'; m.textContent=own.join(' · '); b.appendChild(m); }
-    b.addEventListener('click', ()=>{ if(menuGi===gi) closeBarMenu(true); else openBarMenu(gi); });
-    L.div.appendChild(b);
-  });
-  updateBarHint();
-  if(reopen>=0) openBarMenu(reopen, menuFocus);
-  menuFocus=null;
-}
-function updateBarHint(){
-  const h=$('barHint'), seen=new Set();
-  if(!barSrc.some(a=>a.length)){ h.hidden=true; return; }
-  barSrc.forEach(a=>a.forEach(x=>{ if(x.bar.rhythm) seen.add(x.t.id+':'+x.src); }));
-  const n=seen.size; h.textContent='';
-  if(!n) h.append('Rhythmus in einem Takt falsch geschätzt? Takt im Notenbild antippen und nur dort Achtel, Sechzehntel oder Triolen wählen.');
-  else {
-    h.append(`${n} ${n===1?'Takt hat':'Takte haben'} einen eigenen Rhythmus (Takt antippen zum Ändern). `);
-    const b=document.createElement('button'); b.type='button'; b.className='lnk'; b.textContent='Alle zurücksetzen';
-    b.addEventListener('click', ()=>{ new Set(barSrc.flatMap(a=>a.map(x=>x.t))).forEach(t=>{ t.rhythms=[]; }); render(); });
-    h.append(b);
-  }
-  h.hidden=false;
-}
-function openBarMenu(gi, focus){
-  closeBarMenu();
-  const srcs=barSrc[gi], L=layout[gi], box=$('score'); if(!srcs || !srcs.length || !L || !lastScore) return;
-  const o=lastScore.o, global=o.rhythm, list=BAR_RHYTHMS.filter(x=>x[0]!=='3' || tripOK(o));
-  const same=[]; barSrc.forEach((a,j)=>{ if(j!==gi && a.some(y=>srcs.some(x=>x.t===y.t && x.src===y.src))) same.push(j+1); });
-  const m=document.createElement('div'); m.id='barMenu'; m.setAttribute('role','dialog'); m.setAttribute('aria-label',`Rhythmus für Takt ${gi+1}`);
-  m.innerHTML=`<div class="bmh"><span>Takt ${gi+1} · Rhythmus</span><button type="button" class="ic" data-x aria-label="Schließen">✕</button></div>`+
-    srcs.map((x,si)=>{ const cur=x.bar.rhythm||global;
-      return (srcs.length>1 ? `<p class="bmt">${escH(x.t.name)}</p>` : '')+`<div class="bmg" role="group" aria-label="Rhythmus ${escH(x.t.name)}">`+
-        list.map(([v,l])=>`<button type="button" data-s="${si}" data-r="${v}" aria-pressed="${v===cur}">${l}</button>`).join('')+
-        `<button type="button" data-s="${si}" data-r="" ${x.bar.rhythm?'':'disabled'}>Zurücksetzen</button></div>`; }).join('')+
-    `<p class="bmn">Gilt nur für diesen Takt${srcs.length>1?' der jeweiligen Spur':''}${same.length?`, auch in ${same.length>1?'seinen Wiederholungen':'seiner Wiederholung'} (Takt ${same.slice(0,6).join(', ')}${same.length>6?' …':''})`:''}. Ohne eigene Wahl gilt „Rhythmus bei Text-Tabs“: ${escH($('rhythm').selectedOptions[0].text)}.</p>`;
-  m.addEventListener('click', e=>{
-    const b=e.target.closest('button'); if(!b) return;
-    if(b.hasAttribute('data-x')){ closeBarMenu(true); return; }
-    const x=srcs[+b.dataset.s]; if(!x) return;
-    x.t.rhythms=setBarRhythm(x.t.rhythms, x.src, x.bar.sig, b.dataset.r, global);
-    menuGi=gi; menuFocus={s:b.dataset.s, r:b.dataset.r}; render(); // zeichnet neu und öffnet das Menü für denselben Takt wieder
-  });
-  box.appendChild(m);
-  const br=box.getBoundingClientRect(), dr=L.div.getBoundingClientRect();
-  m.style.left=Math.max(0, Math.min(dr.left-br.left+L.l/100*dr.width, box.clientWidth-m.offsetWidth))+'px';
-  m.style.top=Math.round(dr.top-br.top+(L.t+L.h)/100*dr.height+4)+'px';
-  menuGi=gi;
-  const tap=L.div.querySelector(`.rtap[data-gi="${gi}"]`); if(tap){ tap.classList.add('on'); tap.setAttribute('aria-expanded','true'); }
-  const f=m.querySelector(focus ? `[data-s="${focus.s}"][data-r="${focus.r}"]` : '[aria-pressed=true]') || m.querySelector('[data-r]');
-  if(f && !f.disabled) f.focus({preventScroll:true});
-  const r=m.getBoundingClientRect(); if(r.bottom>window.innerHeight || r.top<0) m.scrollIntoView({block:'nearest', behavior:reduced?'auto':'smooth'});
-}
-function closeBarMenu(back){
-  const m=$('barMenu'); if(m) m.remove();
-  const tap=document.querySelector('#score .rtap.on');
-  if(tap){ tap.classList.remove('on'); tap.setAttribute('aria-expanded','false'); if(back) tap.focus({preventScroll:true}); }
-  menuGi=-1;
-}
-document.addEventListener('pointerdown', e=>{ if(menuGi>=0 && !(e.target.closest && e.target.closest('#barMenu, #score .rtap'))) closeBarMenu(); });
-document.addEventListener('keydown', e=>{ if(e.key==='Escape' && menuGi>=0) closeBarMenu(true); });
-
-/* ---------- Probenmodus (Vollbild, seitenweise blättern) ---------- */
-// #score wird schmaler (Breite / Notengröße) und per CSS hochskaliert: Der ResizeObserver setzt die Noten
-// dann für diese Breite neu, größer und mit weniger Takten pro Zeile. Eine Seite = ganze Notenzeilen.
-const probe={on:false, z:1, pages:[{y:0, first:0}], cur:0, anchor:0, fs:false, wl:null, wlBusy:false, back:null, raf:0, toastT:0, sx:null, sy:0, swiped:false};
-const paper=document.querySelector('.paper'), PKEY='tabklavier.probe';
-paper.insertAdjacentHTML('afterbegin', `<div class="rbar" role="toolbar" aria-label="Probenmodus">
-  <span class="rpg" id="probePage" aria-live="polite"></span><span class="rti" id="probeTitle"></span>
-  <button class="ic" data-r="out" aria-label="Noten kleiner">−</button><span class="rzl" id="probeZoom"></span>
-  <button class="ic" data-r="in" aria-label="Noten größer">+</button>
-  <button data-r="fs" hidden>Vollbild</button><button data-r="end">Beenden</button>
-</div>`);
-paper.insertAdjacentHTML('beforeend', '<div class="rtoast" id="probeToast" role="status"></div>');
-try{ const z=+JSON.parse(localStorage.getItem(PKEY)||'{}').z; probe.z=z>0 ? zoomStep(z,0) : zoomStep(Math.min(1.5, Math.max(1, Math.min(screen.width, screen.height)/760)), 0); }catch(e){}
-const fsEl=()=>document.fullscreenElement||document.webkitFullscreenElement||null;
-const fsReqFn=()=>{ const de=document.documentElement; return (document.fullscreenEnabled||document.webkitFullscreenEnabled) && (de.requestFullscreen||de.webkitRequestFullscreen); };
-function probeFsBtn(show){ paper.querySelector('[data-r=fs]').hidden=!show; }
-// Vollbild nur aus einem echten Tipp/Klick heraus anfordern; ohne Vollbild (iPhone) bleibt die feste Vollfläche
-function probeFsReq(){
-  const req=fsReqFn(), ua=navigator.userActivation;
-  if(!req || (ua && !ua.isActive)) return false;
-  try{ const p=req.call(document.documentElement); if(p && p.catch) p.catch(()=>{}); }catch(e){ return false; }
-  setTimeout(()=>{ if(probe.on && !fsEl()) probeFsBtn(true); }, 1500); // abgelehnt oder unbeantwortet
-  return true;
-}
-function probeToast(msg, ms){
-  const t=$('probeToast'); t.textContent=msg; t.classList.add('show');
-  clearTimeout(probe.toastT); probe.toastT=setTimeout(()=>t.classList.remove('show'), ms||1600);
-}
-function probeShow(){
-  const pg=probe.pages[probe.cur]||probe.pages[0], nx=probe.pages[probe.cur+1], h=$('score').offsetHeight;
-  paper.style.setProperty('--ry', pg.y);
-  // Alles ab der nächsten Seite ausblenden, damit unten keine angeschnittene Zeile hereinragt
-  paper.style.setProperty('--rcut', (nx ? Math.max(0, h-nx.y) : 0)+'px');
-  $('probePage').textContent=`Seite ${probe.cur+1} / ${probe.pages.length}`;
-}
-// probe.anchor ist der Takt oben auf der Seite: Er bleibt beim Neusetzen (Drehen, Notengröße) im Bild.
-function probeLayout(){
-  if(!probe.on) return;
-  const kids=[...$('score').children], blocks=kids.map(el=>({top:el.offsetTop, height:el.offsetHeight}));
-  probe.pages=pageBreaks(blocks, paper.getBoundingClientRect().height/probe.z);
-  const L=layout[probe.anchor], k=L ? kids.indexOf(L.div) : -1;
-  probe.cur=k>=0 ? pageAt(probe.pages, blocks[k].top) : 0;
-  probeShow();
-}
-function probeSoon(){ cancelAnimationFrame(probe.raf); probe.raf=requestAnimationFrame(()=>{ probe.raf=requestAnimationFrame(probeLayout); }); }
-function probeGo(to){
-  const n=Math.max(0, Math.min(probe.pages.length-1, to));
-  if(n===probe.cur){ if(to!==n) probeToast(to>n ? 'Das ist die letzte Seite.' : 'Das ist die erste Seite.'); return; }
-  const el=$('score').children[probe.pages[n].first];
-  probe.cur=n; probe.anchor=Math.max(0, layout.findIndex(L=>L && L.div===el)); probeShow();
-}
-function probeZoom(dir){
-  if(dir){ const z=zoomStep(probe.z, dir); if(z===probe.z) return; probe.z=z; try{ localStorage.setItem(PKEY, JSON.stringify({z})); }catch(e){} }
-  paper.style.setProperty('--rz', probe.z);
-  $('probeZoom').textContent=Math.round(probe.z*100)+' %';
-  paper.querySelector('[data-r=out]').disabled=probe.z===ZOOMS[0];
-  paper.querySelector('[data-r=in]').disabled=probe.z===ZOOMS[ZOOMS.length-1];
-  probeSoon();
-}
-async function probeLock(){
-  if(!('wakeLock' in navigator) || probe.wl || probe.wlBusy || document.visibilityState!=='visible') return;
-  probe.wlBusy=true;
-  try{
-    const wl=await navigator.wakeLock.request('screen');
-    if(!probe.on){ wl.release().catch(()=>{}); return; }
-    probe.wl=wl; wl.addEventListener('release',()=>{ if(probe.wl===wl) probe.wl=null; });
-  }catch(e){} finally{ probe.wlBusy=false; }
-}
-function probeUnlock(){ const wl=probe.wl; probe.wl=null; if(wl) wl.release().catch(()=>{}); }
-function probeEnter(){
-  if(probe.on || !lastScore) return;
-  probeFsBtn(fsReqFn() && !probeFsReq()); // zuerst, solange der Tipp als Nutzeraktion gilt
-  stopPlay();
-  Object.assign(probe, {on:true, fs:false, back:window.scrollY, cur:0, anchor:0});
-  document.body.classList.add('probe');
-  $('probeTitle').textContent=$('title').value.trim();
-  paper.setAttribute('tabindex','-1'); paper.focus({preventScroll:true});
-  probeZoom(0); probeLayout(); probeLock();
-  probeToast('Weiter: rechts tippen, Pfeiltaste, Leertaste oder Pedal. Zurück: links tippen. Ende: Esc.', 4500);
-}
-function probeExit(){
-  if(!probe.on) return;
-  probe.on=false;
-  document.body.classList.remove('probe');
-  paper.removeAttribute('tabindex'); ['--ry','--rz','--rcut'].forEach(v=>paper.style.removeProperty(v));
-  $('probeToast').classList.remove('show');
-  probeUnlock();
-  if(fsEl()){ try{ const ex=document.exitFullscreen||document.webkitExitFullscreen, p=ex && ex.call(document); if(p && p.catch) p.catch(()=>{}); }catch(e){} }
-  probe.fs=false;
-  $('btnProbe').focus({preventScroll:true});
-  const y=probe.back;
-  requestAnimationFrame(()=>requestAnimationFrame(()=>window.scrollTo(0, y)));
-  setTimeout(()=>{ probe.back=null; }, 1500);
-}
-function probeFs(){
-  if(!probe.on){ if(probe.back!==null && !fsEl()) window.scrollTo(0, probe.back); return; }
-  if(fsEl()){ probe.fs=true; probeFsBtn(false); }
-  else if(probe.fs){
-    // Am Rechner beendet Esc das Vollbild und damit den Probenmodus. Auf iPad/iPhone beendet Safari das Vollbild
-    // auch von sich aus (Schutzhinweis, Wischgeste): Dann bleiben die Noten auf der Seite stehen, nur ohne Vollbild.
-    probe.fs=false;
-    if(!(window.matchMedia && matchMedia('(any-pointer: coarse)').matches)){ probeExit(); return; }
-    probeFsBtn(!!fsReqFn()); probeToast('Vollbild beendet. „Vollbild“ holt es zurück, „Beenden“ schließt den Probenmodus.', 3500);
-  }
-  probeSoon();
-}
-$('btnProbe').addEventListener('click', probeEnter);
-document.addEventListener('fullscreenchange', probeFs);
-document.addEventListener('webkitfullscreenchange', probeFs);
-document.addEventListener('visibilitychange',()=>{ if(probe.on && document.visibilityState==='visible') probeLock(); });
-window.addEventListener('resize',()=>{ if(probe.on) probeSoon(); });
-// Nach jedem Neuzeichnen: Seiten neu berechnen, Knopf passend freigeben
-new MutationObserver(()=>{ $('btnProbe').disabled=!lastScore; if(probe.on) probeLayout(); }).observe($('score'), {childList:true});
-paper.querySelector('.rbar').addEventListener('click', e=>{
-  e.stopPropagation();
-  const b=e.target.closest('button'); if(!b || !probe.on) return;
-  const r=b.dataset.r;
-  if(r==='end'){ probeExit(); return; }
-  if(r==='fs') probeFsBtn(!probeFsReq());
-  else probeZoom(r==='in' ? 1 : -1);
-  paper.focus({preventScroll:true}); // Leertaste/Pedal soll wieder blättern, nicht den Knopf auslösen
-});
-paper.addEventListener('click', e=>{
-  if(!probe.on) return;
-  if(probe.swiped){ probe.swiped=false; return; }
-  const r=paper.getBoundingClientRect();
-  probeGo(probe.cur + (e.clientX < r.left+r.width/2 ? -1 : 1));
-});
-paper.addEventListener('pointerdown', e=>{ probe.swiped=false; probe.sx=probe.on && e.pointerType!=='mouse' ? e.clientX : null; probe.sy=e.clientY; });
-paper.addEventListener('pointercancel', ()=>{ probe.sx=null; });
-paper.addEventListener('pointerup', e=>{
-  if(!probe.on || probe.sx===null) return;
-  const dx=e.clientX-probe.sx, dy=e.clientY-probe.sy; probe.sx=null;
-  if(Math.abs(dx)>50 && Math.abs(dx)>1.5*Math.abs(dy)){ probe.swiped=true; probeGo(probe.cur + (dx<0 ? 1 : -1)); }
-});
-// Tastatur und Bluetooth-Pedale (senden Pfeiltasten, Bild auf/ab oder Leertaste)
-document.addEventListener('keydown', e=>{
-  if(!probe.on || e.altKey || e.ctrlKey || e.metaKey) return;
-  const k=e.key;
-  if((k==='Enter' || k===' ') && e.target.closest && e.target.closest('.rbar button')) return;
-  let act=null;
-  if(k==='Escape' || k==='Esc') act='end';
-  else if(k==='ArrowRight' || k==='ArrowDown' || k==='PageDown' || k==='Enter' || (k===' ' && !e.shiftKey)) act=1;
-  else if(k==='ArrowLeft' || k==='ArrowUp' || k==='PageUp' || k==='Backspace' || k===' ') act=-1;
-  else if(k==='Home') act='first';
-  else if(k==='End') act='last';
-  else if(k==='+' || k==='=') act='in';
-  else if(k==='-' || k==='_') act='out';
-  if(act===null) return;
-  e.preventDefault();
-  if(e.repeat && typeof act==='number') return; // gehaltene Taste blättert nicht durch
-  if(act==='end') probeExit();
-  else if(act==='first') probeGo(0);
-  else if(act==='last') probeGo(probe.pages.length-1);
-  else if(act==='in' || act==='out') probeZoom(act==='in' ? 1 : -1);
-  else probeGo(probe.cur+act);
-});
-
-/* ---------- Dateien ---------- */
-function baseName(n){ return n.replace(/\.[^.]+$/,'').replace(/[_]+/g,' ').trim(); }
-async function addFiles(files){
-  for(const f of files){
-    const ext=(f.name.split('.').pop()||'').toLowerCase();
-    try{
-      if(ext==='json'){ const r=await importBackup(f); note+=' '+r.msg; continue; }
-      if(ext==='txt' || ext==='tab' || ext==='crd'){
-        const text=await f.text();
-        tracks.push(newTrack('text',{name:baseName(f.name), text}));
-      } else if(ext==='pdf'){
-        const bytes=new Uint8Array(await f.arrayBuffer());
-        const parsed=await parseFile('pdf', bytes);
-        if(!parsed.staves.length){ setStatus(`${f.name}: keine Tab-Zeilen gefunden. Eingescannte PDFs (Bilder) lassen sich nicht lesen.`, true); continue; }
-        const name=baseName(f.name), fid=keepFile(f.name, bytes, parsed);
-        if(refillTracks('pdf', f.name, fid, parsed)) continue;
-        tracks.push(newTrack('pdf',{name, parsed, file:f.name, fileId:fid, role:(/bass/i.test(name)||parsed.staves[0].nStrings<=5)?'lh':'auto'}));
-      } else {
-        const bytes=new Uint8Array(await f.arrayBuffer());
-        const res=await parseFile('gp', bytes);
-        if(!res.tracks.length){ setStatus(`${f.name}: keine Spur mit Noten gefunden.`, true); continue; }
-        const fid=keepFile(f.name, bytes, res);
-        if(refillTracks('gp', f.name, fid, res)) continue;
-        let pick=res.tracks.findIndex(g=>/guit|gtr|git/i.test(g.name)); if(pick<0) pick=0;
-        res.tracks.forEach((g,k)=>tracks.push(newTrack('gp',{name:g.name, gp:g, file:f.name, fileId:fid, part:k, active:k===pick,
-          role:(/bass/i.test(g.name) || (g.tuning.length && g.tuning.length<=5))?'lh':'auto'})));
-        if(!$('title').value.trim() && res.title) $('title').value=res.title;
-        if(res.tempo) $('bpm').value=Math.round(res.tempo);
-        if(res.tracks.length>1) note+=` ${res.tracks.length} Spuren aus „${f.name}“ übernommen, aktiv ist „${res.tracks[pick].name}“. Weitere mit „verwenden“ zuschalten.`;
-      }
-    }catch(e){ console.error(e); setStatus(`${f.name}: konnte nicht gelesen werden (${e && e.message || e}).`, true); }
-  }
-  renderTracks(); render();
-}
-
-/* ---------- Zustand eines Songs ---------- */
-// {s:{title, bpm, Optionen …}, t:[Spuren]}; Songliste, Sicherungsdatei und Teilen nutzen dieselben zwei Funktionen.
-const OPT_IDS=['time','rhythm','key','transpose','split','perLine','maxNotes','maxSpan','repeats','chords','sections','cpb'];
-function getState(){
-  const s={title:$('title').value, bpm:$('bpm').value}; OPT_IDS.forEach(id=>s[id]=$(id).value);
-  const t=tracks.map(x=>x.kind==='text'||x.kind==='chords'
-    ? {kind:x.kind, pattern:x.pattern, chordLen:x.chordLen, name:x.name, text:x.text, tuningSel:x.tuningSel, custom:x.custom, capo:x.capo, capoAuto:x.capoAuto,
-        octave:x.octave, offset:x.offset, role:x.role, roleTouched:x.roleTouched, active:x.active, example:!!x.example}
-    : {kind:x.kind, name:x.name, file:x.file||'', fileId:x.fileId||'', part:x.part||0, tuningSel:x.tuningSel, custom:x.custom, capo:x.capo,
-        octave:x.octave, offset:x.offset, role:x.role, roleTouched:x.roleTouched, active:x.active});
-  // Rhythmus-Wahl je Takt (Text- und PDF-Spuren) gehört zum Song
-  tracks.forEach((x,k)=>{ if(Array.isArray(x.rhythms) && x.rhythms.length) t[k].rhythms=x.rhythms.map(en=>({i:en.i, sig:en.sig||'', r:en.r})); });
-  return {s, t};
-}
-// Fehlende Werte bekommen die Voreinstellung der Seite. Guitar-Pro- und PDF-Spuren bleiben leer, bis loadFiles() ihre Datei gelesen hat.
-function setState(d){
-  d=normState(d)||{s:{}, t:[]};
-  OPT_IDS.forEach(id=>{ const el=$(id), v=d.s[id], ok=v!==undefined && [...el.options].some(o=>o.value===v);
-    el.value=ok ? v : ([...el.options].find(o=>o.defaultSelected)||el.options[0]).value; });
-  $('title').value=d.s.title||'';
-  $('bpm').value=d.s.bpm||$('bpm').defaultValue;
-  tracks=d.t.map(x=>newTrack(x.kind, x.kind==='gp'||x.kind==='pdf' ? Object.assign({}, x, {missing: x.fileId ? FILE_READING(x) : FILE_GONE(x)}) : x));
-}
-
-/* ---------- Gespeicherte Dateien (Guitar Pro, PDF) ---------- */
-// Als Base64 im localStorage. Der hat meist 5 MB, Safari zählt aber doppelt: Dateien bekommen höchstens 1,6 Mio. Zeichen, der Rest bleibt für die Songs.
-const FILE_PRE='tabklavier.file.', FILE_MAX=600*1024, FILE_BUDGET=1600000;
-const FILE_READING=t=>`„${t.file}“ wird gelesen …`;
-const FILE_GONE=t=>`„${t.file}“ ist nicht im Browser gespeichert (zu groß oder Speicher voll). Bitte die Datei neu laden, die Einstellungen der Spur bleiben.`;
-const fileCache={};   // Kennung → gelesene Datei, damit ein Songwechsel nicht neu rechnet
-function putFile(id, b64){
-  const key=FILE_PRE+id;
-  try{
-    if(localStorage.getItem(key)!==null) return true;
-    let used=0;
-    for(let i=0;i<localStorage.length;i++){ const k=localStorage.key(i); if(k && k.startsWith(FILE_PRE)) used+=(localStorage.getItem(k)||'').length; }
-    if(used+b64.length>FILE_BUDGET) return false;
-    localStorage.setItem(key, b64); return true;
-  }catch(e){ return false; }
-}
-function keepFile(name, bytes, parsed){
-  const id=fileId(bytes);
-  fileCache[id]=parsed;
-  if(bytes.length<=FILE_MAX && putFile(id, b64enc(bytes))) return id;
-  note+=` Die Datei „${name}“ ist zu groß, um sie im Browser mitzuspeichern: Nach einem Songwechsel oder Neustart bitte neu laden.`;
-  return '';
-}
-function gcFiles(){
-  try{
-    const refs=fileRefs(lib.songs), drop=[];
-    for(let i=0;i<localStorage.length;i++){ const k=localStorage.key(i); if(k && k.startsWith(FILE_PRE) && !refs.has(k.slice(FILE_PRE.length))) drop.push(k); }
-    drop.forEach(k=>localStorage.removeItem(k));
-  }catch(e){}
-}
-async function parseFile(kind, bytes){
-  if(kind==='pdf'){
-    setStatus('Lade PDF-Leser …');
-    await loadLib(PDF_URL); await loadLib(PDFW_URL);
-    pdfjsLib=window['pdfjs-dist/build/pdf'];
-    return analysePdf(bytes.slice());
-  }
-  setStatus('Lade Guitar-Pro-Leser (ca. 1,2 MB) …');
-  await loadLib(AT_URL);
-  return readGp(bytes);
-}
-function fillTrack(t, res){
-  if(t.kind==='pdf') t.parsed=res; else t.gp=res.tracks[t.part||0];
-  t.missing=(t.kind==='pdf' ? res.staves.length : t.gp) ? '' : FILE_GONE(t);
-}
-async function loadFiles(msg){
-  const todo=tracks.filter(t=>t.missing && t.fileId);
-  for(const id of [...new Set(todo.map(t=>t.fileId))]){
-    const list=todo.filter(t=>t.fileId===id);
-    try{
-      if(!fileCache[id]){
-        let b64=null; try{ b64=localStorage.getItem(FILE_PRE+id); }catch(e){}
-        if(!b64) throw new Error('nicht gespeichert');
-        fileCache[id]=await parseFile(list[0].kind, b64dec(b64));
-      }
-      list.forEach(t=>fillTrack(t, fileCache[id]));
-    }catch(e){ list.forEach(t=>{ t.missing=FILE_GONE(t); }); }
-  }
-  if(todo.some(t=>tracks.includes(t))){ renderTracks(); render(); if(msg) setStatus(msg); }
-}
-// Lädt man eine Datei neu, deren Spuren im Song noch fehlen, werden diese gefüllt statt neue anzulegen
-function refillTracks(kind, name, fid, res){
-  const ph=tracks.filter(t=>t.missing && t.kind===kind && t.file===name && (kind==='pdf' || res.tracks[t.part||0]));
-  ph.forEach(t=>{ fillTrack(t, res); t.fileId=fid; });
-  if(ph.length) note=` „${name}“ wieder eingesetzt.`+note;
-  return ph.length;
-}
-
-/* ---------- Songliste im Browser ---------- */
-const SONGS_KEY='tabklavier.songs', OLD_KEY='tabklavier.v1';
-const NEW_SONG_RESET=['time','rhythm','key','transpose','cpb'];   // gehören zum Song; alles andere übernimmt ein neuer Song
-let lib=null, saveT=null, canStore=true;
-function newSongId(){ return 's'+Date.now().toString(36)+Math.random().toString(36).slice(2,7); }
-function readStore(){ try{ return readLib(localStorage.getItem(SONGS_KEY)); }catch(e){ return null; } }
-function writeStore(){ try{ localStorage.setItem(SONGS_KEY, JSON.stringify(lib)); return true; }catch(e){ return false; } }
-function save(){ clearTimeout(saveT); saveT=setTimeout(()=>{ saveNow(); shareLink().catch(()=>{}); }, 400); }
-function saveNow(){
-  clearTimeout(saveT);
-  if(!lib) return;
-  const fresh=readStore(); if(fresh) lib.songs=fresh.songs;   // Änderungen aus anderen Fenstern nicht überschreiben
-  const st=normState(getState()), i=lib.songs.findIndex(x=>x.id===lib.cur);
-  if(i>=0 && JSON.stringify(lib.songs[i].state)===JSON.stringify(st)) return;
-  const entry={id:lib.cur, changed:Date.now(), state:st};
-  if(i<0) lib.songs.push(entry); else lib.songs[i]=entry;
-  if(writeStore()) gcFiles();
-  else if(canStore){ gcFiles(); if(!writeStore()) setStatus('Der Speicher des Browsers ist voll. Bitte alte Songs löschen oder mit „Sichern als Datei“ wegsichern.', true); }
-  renderSongs();
-}
-function restore(){
-  try{ localStorage.setItem('tabklavier.test','1'); localStorage.removeItem('tabklavier.test'); }catch(e){ canStore=false; }
-  lib=readStore();
-  if(!lib){
-    let old=null; try{ old=localStorage.getItem(OLD_KEY); }catch(e){}
-    lib=migrateLegacy(old, Date.now(), newSongId());
-    if(lib && writeStore()) try{ localStorage.removeItem(OLD_KEY); }catch(e){}
-  }
-  if(lib && lib.songs.length){ const cur=lib.songs.find(x=>x.id===lib.cur)||lib.songs[0]; lib.cur=cur.id; setState(cur.state); return true; }
-  lib={v:1, cur:newSongId(), songs:[]};
-  return false;
-}
-function showSong(st, msg){
-  stopPlay(); $('xmlbox').style.display='none';
-  setState(st); renderTracks(); render(); if(msg) setStatus(msg);
-  loadFiles(msg); renderSongs();
-}
-function openSong(id){
-  if(id===lib.cur) return;
-  saveNow();
-  const x=lib.songs.find(s=>s.id===id); if(!x) return;
-  lib.cur=id; writeStore(); closeAsk();
-  showSong(x.state);
-}
-function blankSong(){
-  const s=Object.assign({}, getState().s, {title:'', bpm:''}); NEW_SONG_RESET.forEach(k=>delete s[k]);
-  lib.cur=newSongId(); closeAsk();
-  showSong({s, t:[]});
-  lib.songs.push({id:lib.cur, changed:Date.now(), state:normState(getState())}); writeStore(); renderSongs();
-}
-function newSong(){
-  saveNow(); blankSong();
-  setStatus('Neuer Song. Titel eintragen und einen Tab einfügen oder eine Datei laden.');
-  $('title').focus();
-}
-function deleteSong(){
-  clearTimeout(saveT); closeAsk();
-  const fresh=readStore(); if(fresh) lib.songs=fresh.songs;
-  const gone=lib.songs.find(x=>x.id===lib.cur), name=gone ? songName(gone.state) : songName(getState());
-  lib.songs=lib.songs.filter(x=>x.id!==lib.cur);
-  const next=lib.songs.slice().sort((a,b)=>b.changed-a.changed)[0];
-  if(next){ lib.cur=next.id; writeStore(); gcFiles(); showSong(next.state, `„${name}“ gelöscht. Geöffnet ist jetzt „${songName(next.state)}“.`); }
-  else { writeStore(); gcFiles(); blankSong(); setStatus(`„${name}“ gelöscht. Das war der letzte Song, hier ist ein neuer, leerer.`); }
-}
-function renderSongs(){
-  if(!lib) return;
-  const now=Date.now(), list=lib.songs.slice().sort((a,b)=>b.changed-a.changed);
-  $('songList').innerHTML=list.map(x=>`<button type="button" class="song" data-id="${escH(x.id)}" aria-current="${x.id===lib.cur}"><span class="nm">${escH(songName(x.state))}</span><span class="when">${escH(whenText(x.changed, now))}</span></button>`).join('');
-  const n=lib.songs.length;
-  $('songCur').textContent=` · ${songName(getState())}${n>1?` · ${n} Songs`:''}`;
-  $('songInfo').textContent=canStore ? 'Alles wird automatisch in diesem Browser gespeichert.' : 'Dieser Browser erlaubt hier kein Speichern: Die Songs gehen beim Schließen verloren. Vorher „Sichern als Datei“.';
-}
-function closeAsk(){ const a=$('songAsk'); a.hidden=true; a.innerHTML=''; }
-function ask(html, okText, onOk){
-  const a=$('songAsk');
-  a.innerHTML=html+`<button type="button" class="pri" data-k="ok">${okText}</button><button type="button" data-k="no">Abbrechen</button>`;
-  a.hidden=false;
-  a.querySelector('[data-k=ok]').addEventListener('click', onOk);
-  a.querySelector('[data-k=no]').addEventListener('click', closeAsk);
-  return a;
-}
-function backupFiles(){
-  const files={};
-  fileRefs(lib.songs).forEach(id=>{ try{ const b=localStorage.getItem(FILE_PRE+id); if(b) files[id]=b; }catch(e){} });
-  return files;
-}
-// Liefert die Meldung; der Aufrufer zeigt sie an (nach dem Ziehen einer Datei hängt render() sie an seine Meldung)
-async function importBackup(f){
-  try{
-    let d; try{ d=JSON.parse(await f.text()); }catch(e){ throw new Error('Die Datei ist kein gültiges JSON.'); }
-    const b=readBackup(d);
-    saveNow();
-    const fresh=readStore(); if(fresh) lib.songs=fresh.songs;
-    const before=JSON.stringify((lib.songs.find(x=>x.id===lib.cur)||{}).state);
-    let lost=0;
-    Object.keys(b.files).forEach(id=>{ try{ if(fileId(b64dec(b.files[id]))!==id || !putFile(id, b.files[id])) lost++; }catch(e){ lost++; } });
-    const m=mergeSongs(lib.songs, b.songs); lib.songs=m.songs;
-    if(!writeStore() && canStore) throw new Error('Der Speicher des Browsers ist voll.');
-    gcFiles();
-    const cur=lib.songs.find(x=>x.id===lib.cur);
-    if(cur && JSON.stringify(cur.state)!==before) showSong(cur.state); else renderSongs();
-    $('songBox').open=true;
-    return {msg:`${f.name} geladen: ${m.added} neu, ${m.updated} aktualisiert, ${m.kept} schon vorhanden.`+(lost?` ${lost} ${lost===1?'Datei passte':'Dateien passten'} nicht in den Speicher und ${lost===1?'muss':'müssen'} neu geladen werden.`:'')};
-  }catch(e){ return {msg:`${f.name}: ${e && e.message || e}`, err:true}; }
-}
-
-/* ---------- Teilen per Link ---------- */
-const PUBLIC_URL='https://lukasschlotz.github.io/tabs-zu-klaviernoten/';
-const SHARE_WARN=8000, SHARE_MAX=60000;
-// Im Claude-Rahmen oder als Datei geöffnet zeigt der Link auf die öffentliche Seite
-function shareBase(){ return !framed && /^https?:$/.test(location.protocol) ? location.origin+location.pathname : PUBLIC_URL; }
-async function deflateNative(bytes){
-  if(typeof CompressionStream==='undefined') return null;
-  const cs=new CompressionStream('deflate-raw');
-  return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(cs)).arrayBuffer());
-}
-// Der Link wird nach jedem Speichern vorbereitet, damit Teilen und Kopieren direkt im Klick passieren (Safari verlangt das).
-let shareCache={key:'', url:''};
-// Nur Text- und Akkord-Spuren; Guitar-Pro- und PDF-Dateien passen nicht in einen Link
-function shareState(){ const st=getState(); return {s:st.s, t:st.t.filter(x=>x.kind==='text'||x.kind==='chords')}; }
-async function shareLink(){
-  const st=shareState(), key=JSON.stringify(st);
-  if(shareCache.key===key) return shareCache.url;
-  const raw=shareBytes(st);
-  let z=null; try{ z=await deflateNative(raw); }catch(e){}
-  shareCache={key, url:shareBase()+'#'+packShare(raw, z)};
-  return shareCache.url;
-}
-function sendLink(url, files){
-  const n=url.length.toLocaleString('de-DE');
-  if(url.length>SHARE_MAX){ setStatus(`Der Link wäre mit ${n} Zeichen zu lang zum Weitergeben. Schick den Tab-Text lieber direkt.`, true); return; }
-  const extra=(files ? ` Guitar-Pro- und PDF-Spuren (${files}) passen nicht in einen Link, die Datei${files>1?'en':''} bitte extra schicken.` : '')+
-    (url.length>SHARE_WARN ? ` Achtung, der Link ist sehr lang (${n} Zeichen): Manche Messenger und Mail-Programme schneiden ihn ab.` : '');
-  const box=$('shareBox'), btn=$('btnShare'); box.hidden=true;
-  const done=msg=>{ setStatus(msg+extra, !!extra); btn.textContent='✓ '+(msg.startsWith('Link geteilt')?'Geteilt':'Kopiert'); setTimeout(()=>{ btn.textContent='Link teilen'; }, 2000); };
-  const manual=()=>{ box.value=url; box.hidden=false; box.focus(); box.select(); setStatus('Kopieren nicht erlaubt: Der Link unten ist markiert, mit Strg+C bzw. ⌘C kopieren.'+extra, !!extra); };
-  const copy=()=>{ if(!navigator.clipboard || !navigator.clipboard.writeText) return manual();
-    navigator.clipboard.writeText(url).then(()=>done('Link kopiert. Wer ihn öffnet, bekommt deine Text- und Akkord-Spuren mit allen Einstellungen.'), manual); };
-  // Auf iPad und Handy das Teilen-Menü, am Rechner die Zwischenablage
-  if(navigator.share && window.matchMedia && matchMedia('(pointer:coarse)').matches){
-    navigator.share({title:$('title').value.trim()||'Klaviernoten', url}).then(()=>done('Link geteilt.'), e=>{ if(!e || e.name!=='AbortError') copy(); });
-  } else copy();
-}
-$('btnShare').addEventListener('click',()=>{
-  const st=shareState(), files=tracks.filter(t=>t.kind==='gp'||t.kind==='pdf').length;
-  if(!st.t.some(t=>t.text.trim())){
-    setStatus(files ? 'Guitar-Pro-Dateien und PDFs passen nicht in einen Link. Schick die Datei selbst, sie lässt sich hier mit „Datei laden“ öffnen.' : 'Noch nichts zu teilen: Füge zuerst einen Tab oder Akkorde ein.', true);
-    return;
-  }
-  if(shareCache.key===JSON.stringify(st)) sendLink(shareCache.url, files);
-  else shareLink().then(u=>sendLink(u, files), e=>setStatus('Der Link konnte nicht erzeugt werden: '+(e && e.message || e), true));
-});
-// Ohne eigene Tabs (leer oder nur das Beispiel) wird ein geteilter Song ohne Nachfrage geöffnet
-function nothingToLose(){
-  return !$('title').value.trim() && tracks.every(t=>(t.kind==='text'||t.kind==='chords') && (!t.text.trim() || (t.example && t.text===EXAMPLE)));
-}
-function openShared(d, replace){
-  const name=d.s.title ? ` „${d.s.title}“` : '';
-  if(replace){ showSong(d, `Geteilten Song${name} geöffnet.`); return; }
-  saveNow();
-  const prev=songName(getState());
-  lib.cur=newSongId(); closeAsk();
-  showSong(d, `Geteilten Song${name} als neuen Song geöffnet. „${prev}“ ist weiter in der Songliste.`);
-  lib.songs.push({id:lib.cur, changed:Date.now(), state:normState(getState())}); writeStore(); renderSongs();
-}
-function takeShare(){
-  if(!location.hash.startsWith('#'+SHARE_PREFIX)) return;
-  let d=null, err=null;
-  try{ d=decodeShare(location.hash); }catch(e){ err=e; }
-  // Der lange Teil nach dem # muss nicht in der Adresszeile bleiben, ein Neuladen fragt dann nicht noch einmal
-  try{ history.replaceState(null, '', location.pathname+location.search); }catch(e){}
-  if(err){ setStatus('Geteilter Link: '+err.message+' Vielleicht wurde er beim Weitergeben abgeschnitten.', true); return; }
-  if(!d) return;
-  const same=st=>JSON.stringify(cleanState(st))===JSON.stringify(d);
-  if(same(shareState())){ setStatus('Dieser geteilte Song ist schon geöffnet.'); return; }
-  // Schon in der Songliste? Dann den öffnen statt ihn doppelt anzulegen
-  const known=lib.songs.find(x=>same({s:x.state.s, t:x.state.t.filter(t=>t.kind==='text'||t.kind==='chords')}));
-  if(known){ openSong(known.id); setStatus(`Diesen geteilten Song gibt es schon in deiner Songliste: „${songName(known.state)}“ ist geöffnet.`); return; }
-  openShared(d, nothingToLose());
-}
-window.addEventListener('hashchange', takeShare);
-
-/* ---------- Bedienung ---------- */
-function fileBase(){ return ($('title').value.trim()||'klaviernoten').replace(/[^\w\-äöüÄÖÜß ]+/g,'').trim()||'klaviernoten'; }
-function showXml(xml){ const b=$('xmlbox'); b.value=xml; b.style.display='block'; b.focus(); b.select(); }
-$('addText').addEventListener('click',()=>{
-  const n=tracks.filter(t=>t.kind==='text').length;
-  const t=newTrack('text',{name:n?`Gitarre ${n+1}`:'Gitarre'}); tracks.push(t);
-  renderTracks(); render();
-  const ta=$('x'+t.id); if(ta) ta.focus();
-});
-$('addChords').addEventListener('click',()=>{
-  const n=tracks.filter(t=>t.kind==='chords').length;
-  const t=newTrack('chords',{name:n?`Akkorde ${n+1}`:'Akkorde'}); tracks.push(t);
-  renderTracks(); render();
-  const ta=$('x'+t.id); if(ta) ta.focus();
-});
-$('addFile').addEventListener('click',()=>$('file').click());
-$('file').addEventListener('change',e=>{ addFiles([...e.target.files]); e.target.value=''; });
-const drop=$('drop'), side=document.querySelector('.side');
-['dragenter','dragover'].forEach(ev=>side.addEventListener(ev,e=>{ if(e.dataTransfer && [...e.dataTransfer.types].includes('Files')){ e.preventDefault(); drop.classList.add('hover'); } }));
-['dragleave','drop'].forEach(ev=>side.addEventListener(ev,()=>drop.classList.remove('hover')));
-side.addEventListener('drop',e=>{ if(e.dataTransfer && e.dataTransfer.files.length){ e.preventDefault(); addFiles([...e.dataTransfer.files]); } });
-OPT_IDS.forEach(id=>$(id).addEventListener('change',render));
-$('title').addEventListener('input',()=>{ save(); clearTimeout(timer); timer=setTimeout(()=>{ if(lastScore) drawScore(false); },300); });
-$('bpm').addEventListener('change',()=>{ save(); if(play){ stopPlay(); startPlay(); } });
-$('btnPlay').addEventListener('click',startPlay);
-$('songList').addEventListener('click',e=>{ const b=e.target.closest('.song'); if(b) openSong(b.dataset.id); });
-$('songNew').addEventListener('click',newSong);
-$('songRen').addEventListener('click',()=>{
-  const a=ask('<label>Neuer Name (steht auch als Titel über den Noten)<input type="text" id="songName" autocomplete="off"></label>', 'Umbenennen', ok);
-  const inp=$('songName'); inp.value=$('title').value; inp.focus(); inp.select();
-  inp.addEventListener('keydown',e=>{ if(e.key==='Enter') ok(); if(e.key==='Escape') closeAsk(); });
-  function ok(){ $('title').value=inp.value.trim(); closeAsk(); saveNow(); renderSongs(); if(lastScore) drawScore(false); }
-});
-$('songDel').addEventListener('click',()=>{
-  ask(`<p>„${escH(songName(getState()))}“ löschen? Das lässt sich nicht rückgängig machen.</p>`, 'Löschen', deleteSong);
-});
-$('songSave').addEventListener('click',()=>{
-  saveNow();
-  if(framed){ setStatus('Downloads sind in dieser eingebetteten Ansicht gesperrt. „Sichern als Datei“ klappt in der öffentlichen Version, der Link steht über den Noten.', true); return; }
-  const now=new Date(), p=v=>String(v).padStart(2,'0');
-  const name=`klaviernoten-songs-${now.getFullYear()}-${p(now.getMonth()+1)}-${p(now.getDate())}.json`;
-  try{
-    const url=URL.createObjectURL(new Blob([JSON.stringify(makeBackup(lib.songs, backupFiles(), now.getTime()))],{type:'application/json'}));
-    const a=document.createElement('a'); a.href=url; a.download=name; document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(()=>URL.revokeObjectURL(url),3000);
-    const n=lib.songs.length;
-    setStatus(`${n} ${n===1?'Song':'Songs'} in ${name} gesichert. Mit „Laden aus Datei“ lassen sie sich später oder auf einem anderen Gerät wieder einlesen.`);
-  }catch(e){ setStatus('Sichern als Datei hat nicht geklappt: '+(e && e.message || e), true); }
-});
-$('songLoad').addEventListener('click',()=>$('songFile').click());
-$('songFile').addEventListener('change',async e=>{ const f=e.target.files[0]; e.target.value=''; if(f){ const r=await importBackup(f); setStatus(r.msg, r.err); } });
-window.addEventListener('storage',e=>{ if(e.key===SONGS_KEY && lib){ const f=readStore(); if(f){ lib.songs=f.songs; renderSongs(); } } });
-$('btnPrint').addEventListener('click',()=>{
-  if(!lastScore) return;
-  drawScore(true);
-  try{ window.print(); }catch(e){}
-  drawScore(false);
-  if(framed) setStatus('Drucken ist in dieser eingebetteten Ansicht gesperrt. Öffne die eigenständige Version der Seite oder nutze MusicXML mit MuseScore.', true);
-});
-$('btnXml').addEventListener('click',async()=>{
-  if(!lastScore) return;
-  const xml=buildMusicXML(lastScore, $('title').value.trim()), name=fileBase()+'.musicxml';
-  if(framed){
-    showXml(xml); setStatus('Downloads sind hier gesperrt: Der Text unten ist markiert. Kopieren, als .musicxml speichern und in MuseScore öffnen.'); return;
-  }
-  try{
-    const url=URL.createObjectURL(new Blob([xml],{type:'application/vnd.recordare.musicxml+xml'}));
-    const a=document.createElement('a'); a.href=url; a.download=name; document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(()=>URL.revokeObjectURL(url),3000);
-    setStatus(`${name} gespeichert. Öffnet sich in MuseScore, Sibelius, Finale oder Dorico.`);
-  }catch(e){ showXml(xml); }
-});
-$('btnMidi').addEventListener('click',()=>{
-  if(!lastScore) return;
-  const name=fileBase()+'.mid';
-  if(framed){
-    const h=$('midiHint'); h.hidden=false; h.querySelector('a').focus();
-    setStatus('Downloads sind hier gesperrt: Die MIDI-Datei gibt es in der öffentlichen Version, der Link steht über den Noten.', true); return;
-  }
-  try{
-    const url=URL.createObjectURL(new Blob([buildMidi(lastScore, $('title').value.trim(), $('bpm').value)],{type:'audio/midi'}));
-    const a=document.createElement('a'); a.href=url; a.download=name; document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(()=>URL.revokeObjectURL(url),3000);
-    setStatus(`${name} gespeichert: rechte Hand auf Kanal 1, linke auf Kanal 2. Öffnet sich am Keyboard, in GarageBand, Logic oder jeder DAW.`);
-  }catch(e){ console.error(e); setStatus('MIDI-Datei konnte nicht erstellt werden: '+(e && e.message || e), true); }
-});
-$('btnCopy').addEventListener('click',async()=>{
-  if(!lastScore) return;
-  const xml=buildMusicXML(lastScore, $('title').value.trim());
-  try{ await navigator.clipboard.writeText(xml); setStatus('MusicXML kopiert. In eine Textdatei mit Endung .musicxml einfügen und in MuseScore öffnen.'); }
-  catch(e){ showXml(xml); setStatus('Kopieren nicht erlaubt: Der Text unten ist markiert, mit Strg+C bzw. ⌘C kopieren.'); }
-});
-window.addEventListener('beforeprint',()=>{ if(lastScore) drawScore(true); });
-window.addEventListener('afterprint',()=>{ if(lastScore) drawScore(false); });
-let lastW=0;
-const ro=new ResizeObserver(()=>{ const w=$('score').clientWidth; if(Math.abs(w-lastW)>8){ lastW=w; if(lastScore && !play) drawScore(false); } });
-ro.observe($('score'));
-
-/* ---------- Klavier-Modus ---------- */
-function pianoOpts(){
-  const on=$('pm').value==='1';
-  document.querySelectorAll('.pmx').forEach(l=>{ l.style.display=on?'':'none'; });
-  $('pmBox').querySelector('summary').textContent='Klavier-Modus'+(on?' · an':'');
-  return on ? {pedal:$('pmPedal').value, lh:$('pmLh').value, block:$('pmBlock').value==='1'} : null;
-}
-['pm','pmPedal','pmLh','pmBlock'].forEach(id=>{ OPT_IDS.push(id); $(id).addEventListener('change',render); });
-
-/* ---------- Start ---------- */
-if(!VF){ setStatus('Die Notensatz-Bibliothek konnte nicht geladen werden. Bitte die Seite neu laden.', true); }
-else {
-  if(framed){
-    $('frameHint').hidden=false;
-  } else if('serviceWorker' in navigator && (location.protocol==='https:' || location.hostname==='localhost')){
-    // Als App installierbar und offline nutzbar (nicht im eingebetteten Claude-Fenster)
-    const l=document.createElement('link'); l.rel='manifest'; l.href='manifest.webmanifest'; document.head.appendChild(l);
-    navigator.serviceWorker.register('sw.js').catch(()=>{});
-  }
-  if(!restore()) tracks=[newTrack('text',{name:'Beispiel: Gitarre 2', text:EXAMPLE, example:true})];
-  restoreUeben();
-  renderTracks(); render(); saveNow(); loadFiles(); renderSongs();
-  takeShare();
-}
-}
-</script>
+<script type="module" src="js/app.js"></script>
 </body>
 </html>

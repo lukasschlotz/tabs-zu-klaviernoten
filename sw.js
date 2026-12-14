@@ -1,5 +1,5 @@
 // Offline-Speicher für „Tabs zu Klaviernoten“.
-// Seiten: erst online versuchen (neue Version), sonst gespeicherte Kopie.
+// Seiten und eigene Programmteile (js/, css/): erst online versuchen (neue Version), sonst gespeicherte Kopie.
 // Bibliotheken, Schriften, Bilder: aus dem Speicher, im Hintergrund auffrischen.
 // Ändern sich Dateien in lib/, fonts/, icons/, css/ oder js/, VERSION hochzählen. Neue Dateien in css/ und js/ hier eintragen
 // (ein Test prüft das).
@@ -13,10 +13,14 @@ const FILES = [
   'fonts/archivo-latin-400-normal.woff2', 'fonts/archivo-latin-600-normal.woff2', 'fonts/archivo-latin-800-normal.woff2',
   'fonts/jetbrains-mono-latin-400-normal.woff2', 'fonts/jetbrains-mono-latin-600-normal.woff2',
   'lib/vexflow.js', 'lib/alphaTab.min.js', 'lib/pdf.min.js', 'lib/pdf.worker.min.js',
-  'js/kern/akkorde.js', 'js/kern/beispiel.js', 'js/kern/guitarpro.js', 'js/kern/index.js', 'js/kern/klaviermodus.js',
-  'js/kern/midi.js', 'js/kern/musicxml.js', 'js/kern/notenwerte.js', 'js/kern/probe.js', 'js/kern/rhythmus.js',
-  'js/kern/songliste.js', 'js/kern/teilen.js', 'js/kern/texttab.js', 'js/kern/tonhoehen.js', 'js/kern/ueben.js',
-  'js/kern/wiederholungen.js', 'js/kern/zusammenfuehren.js'
+  'css/app.css', 'js/app.js', 'js/kern/akkorde.js', 'js/kern/beispiel.js', 'js/kern/guitarpro.js', 'js/kern/index.js',
+  'js/kern/klaviermodus.js', 'js/kern/midi.js', 'js/kern/mp3.js', 'js/kern/musicxml.js', 'js/kern/notenwerte.js',
+  'js/kern/pdf.js', 'js/kern/probe.js', 'js/kern/rhythmus.js', 'js/kern/songliste.js', 'js/kern/teilen.js', 'js/kern/texttab.js',
+  'js/kern/tonhoehen.js', 'js/kern/ueben.js', 'js/kern/wiederholungen.js', 'js/kern/zusammenfuehren.js',
+  'js/oberflaeche/basis.js', 'js/oberflaeche/dateien.js', 'js/oberflaeche/einstellungen.js', 'js/oberflaeche/klang.js',
+  'js/oberflaeche/mp3.js', 'js/oberflaeche/navigation.js', 'js/oberflaeche/noten.js', 'js/oberflaeche/notenbild.js',
+  'js/oberflaeche/probenmodus.js', 'js/oberflaeche/quelle.js', 'js/oberflaeche/songliste.js', 'js/oberflaeche/speicher.js',
+  'js/oberflaeche/spuren.js', 'js/oberflaeche/teilen.js', 'js/oberflaeche/zustand.js'
 ];
 
 self.addEventListener('install', e => {
@@ -43,10 +47,12 @@ self.addEventListener('fetch', e => {
     e.respondWith(caches.open(KLANG).then(c => c.match(req).then(hit => hit || fetch(req).then(r => { if (r.ok) c.put(req, r.clone()); return r; }))));
     return;
   }
-  if (req.mode === 'navigate') {
+  // Seite und eigene Programmteile (js/, css/) erst online: Sie gehören zusammen, alte und neue Module dürfen sich nicht mischen
+  const own = /\/(js|css)\//.test(new URL(req.url).pathname);
+  if (req.mode === 'navigate' || own) {
     e.respondWith(fromNetwork(req, 4000)
       .then(r => { if (r.ok) { const copy = r.clone(); caches.open(VERSION).then(c => c.put(req, copy)); } return r; })
-      .catch(() => caches.match(req, { ignoreSearch: true }).then(r => r || caches.match('index.html'))));
+      .catch(() => caches.match(req, { ignoreSearch: true }).then(r => r || (own ? Response.error() : caches.match('index.html')))));
     return;
   }
   e.respondWith(caches.match(req).then(hit => {

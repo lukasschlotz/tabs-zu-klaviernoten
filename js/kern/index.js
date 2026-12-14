@@ -1,6 +1,7 @@
 /* Der reine Rechenteil der Seite (ohne DOM), für Seite, Worker und Tests. */
 export * from './tonhoehen.js';
 export * from './texttab.js';
+export * from './pdf.js';
 export * from './rhythmus.js';
 export * from './akkorde.js';
 export * from './teilen.js';
@@ -15,3 +16,4 @@ export * from './midi.js';
 export * from './guitarpro.js';
 export * from './songliste.js';
 export * from './beispiel.js';
+export * from './mp3.js';
