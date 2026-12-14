@@ -5,6 +5,7 @@ import { packNotes, defaultPattern, BP_SR } from '../kern/index.js';
 import { $, escH, setStatus, on, emit, coarse } from './basis.js';
 import { app, newTrack, render } from './zustand.js';
 import { save } from './speicher.js';
+import { baseName } from './dateien.js';
 import { nav, updateKopf } from './navigation.js';
 import { audioCtx, clickVoice, stopPlay } from './klang.js';
 
@@ -104,6 +105,7 @@ function make(kind){
     : newTrack('notes', Object.assign({name: 'Bass (aus MP3)', role: 'lh', roleTouched: true, draft: true,
         hint: 'Aus der Aufnahme erkannt: Oktaven und einzelne Töne prüfen.'}, bassProps()));
   app.tracks.push(t); S.made[kind] = t.id;
+  if(!$('title').value.trim()) $('title').value = baseName(S.file.name).replace(/\s*\[[\w-]{6,}\]\s*/g, ' ').trim();   // ohne Video-Kennung wie [8jmlWcItwxc]
   if(kind === 'chords') S.chordRole = t.role;
   syncRoles();
   const set = songSettings();

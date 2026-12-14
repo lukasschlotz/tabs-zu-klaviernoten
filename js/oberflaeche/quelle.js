@@ -54,10 +54,7 @@ export async function addFiles(files){
       const known = ext === 'pdf' || GP_EXT.includes(ext) || AUDIO_EXT.includes(ext) || TEXT_EXT.includes(ext);
       if(!known){ setStatus(`${f.name}: Dieses Dateiformat kennt die Seite nicht. Es gehen Tab-PDF, Guitar Pro, MP3 und Song-Dateien (.json).`, true); continue; }
       if(fresh){ newSong(); fresh = false; }
-      if(AUDIO_EXT.includes(ext)){
-        if(!$('title').value.trim()){ $('title').value = baseName(f.name); updateKopf(); }
-        go('mp3'); emit('mp3File', f); return;
-      }
+      if(AUDIO_EXT.includes(ext)){ go('mp3'); emit('mp3File', f); return; }   // Titel erst mit der ersten Spur daraus
       if(TEXT_EXT.includes(ext)){ if(!addText(await f.text(), baseName(f.name), true)) continue; return; }
       const song = {};
       const list = await readTabFile(f, newTrack, song);

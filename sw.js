@@ -39,7 +39,8 @@ self.addEventListener('activate', e => {
 function fromNetwork(req, ms) {
   return new Promise((resolve, reject) => {
     const t = setTimeout(() => reject(new Error('timeout')), ms);
-    fetch(req).then(r => { clearTimeout(t); resolve(r); }, err => { clearTimeout(t); reject(err); });
+    // no-cache: beim Server nachfragen (sonst 304) statt einer bis zu 10 Minuten alten Kopie aus dem HTTP-Cache des Browsers
+    fetch(req, { cache: 'no-cache' }).then(r => { clearTimeout(t); resolve(r); }, err => { clearTimeout(t); reject(err); });
   });
 }
 
