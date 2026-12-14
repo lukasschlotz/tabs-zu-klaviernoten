@@ -12,6 +12,7 @@ import { initEinstellungen } from './oberflaeche/einstellungen.js';
 import { initNoten } from './oberflaeche/noten.js';
 import { initProbenmodus } from './oberflaeche/probenmodus.js';
 import { takeShare } from './oberflaeche/teilen.js';
+import { initGemeinsam, takeConnect } from './oberflaeche/gemeinsam.js';
 
 initStatus();
 initNavigation();
@@ -33,14 +34,19 @@ if(!framed && 'serviceWorker' in navigator && (location.protocol === 'https:' ||
 
 restore();
 restoreUeben();
-if(takeShare()) go('noten', true);
+initGemeinsam();
+if(takeConnect()) go('gemeinsam', true);
+else if(takeShare()) go('noten', true);
 else {
   // Neu geladen mitten in einem Song: denselben Song wieder öffnen
   const h = location.hash.slice(1);
   if(['quelle', 'spuren', 'noten'].includes(h) && store.lib.cur && store.lib.songs.some(x => x.id === store.lib.cur)) openSong(store.lib.cur);
   route();
 }
-window.addEventListener('hashchange', () => { if(location.hash.startsWith('#song=') && takeShare()) go('noten', true); });
+window.addEventListener('hashchange', () => {
+  if(location.hash.startsWith('#song=') && takeShare()) go('noten', true);
+  else if(location.hash.startsWith('#verbinden=') && takeConnect()) go('gemeinsam', true);
+});
 // Songliste in einem anderen Fenster geändert
 window.addEventListener('storage', e => { if(e.key === 'tabklavier.songs'){ refresh(); if(nav.cur === 'liste') renderSongs(); } });
 // Beim Verlassen nichts verlieren

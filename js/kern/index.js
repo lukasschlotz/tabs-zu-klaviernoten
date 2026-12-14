@@ -16,3 +16,4 @@ export * from './midi.js';
 export * from './guitarpro.js';
 export * from './songliste.js';
 export * from './beispiel.js';
+export * from './abgleich.js';

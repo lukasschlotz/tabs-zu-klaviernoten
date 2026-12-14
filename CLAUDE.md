@@ -4,14 +4,15 @@ Statische Seite ohne Build-Schritt und ohne Server-Teil, veröffentlicht über G
 
 ## Aufbau
 - Der reine Rechenteil liegt als ES-Module in `js/kern/` (ohne DOM, `index.js` reicht alles weiter), damit die Tests ihn ohne Browser laden können. Kein Build-Schritt: Die Seite lädt die Module direkt.
-- Die Oberfläche liegt in `js/oberflaeche/` (je Bildschirm eine Datei, dazu Zustand, Speicher, Klang, Notenbild), `js/app.js` startet alles. Die Teile reden über `on`/`emit` aus `basis.js`; Navigation über die Adresse (`#liste`, `#quelle`, `#spuren`, `#noten`, `#hilfe`).
+- Die Oberfläche liegt in `js/oberflaeche/` (je Bildschirm eine Datei, dazu Zustand, Speicher, Klang, Notenbild), `js/app.js` startet alles. Die Teile reden über `on`/`emit` aus `basis.js`; Navigation über die Adresse (`#liste`, `#quelle`, `#spuren`, `#noten`, `#hilfe`, `#gemeinsam`).
+- Songliste mit Ordnern; Songs und Ordner tragen Kennung und `changed`, Gelöschtes eine Löschmarke (`gone`). Der gemeinsame Speicher gleicht darüber mit `songs.json` und `dateien/` im privaten Repo ab: je Eintrag gewinnt die neuere Fassung. PDFs und Guitar-Pro-Dateien liegen im Cache Storage `klaviernoten-dateien` (ältere noch im localStorage).
 - Spurarten: `chords` (Akkord-Sheet → Begleitung), `gp` (Guitar Pro über alphaTab), `pdf` (Tab-PDF über PDF.js) und `text` (Text-Tab, nur noch für ältere Songs und Links; nicht mehr in der Oberfläche anbieten, aber nie kaputt machen). `mergeTracks` führt die Spuren nach Priorität zum Klaviersatz zusammen.
 - Keine MP3-Erkennung: Sie wurde am 14.12.2026 bewusst wieder entfernt (jedes Instrument einzeln geht mit frei lizenzierten Modellen nicht). Quellen sind Tab-PDFs und Guitar-Pro-Dateien, je Instrument eine Spur. Nicht wieder einbauen, ohne Lukas zu fragen.
 - Zeiten in Vierteln; Notenwerte werden in 24steln einer Viertel gerechnet (Triolen).
 
 ## Regeln
 - Vor jedem Commit `node tests/run.js`. Neue Kern-Funktionen in `js/kern/` testen; was `js/kern/index.js` weiterreicht, ist in den Tests als `A.…` erreichbar. GitHub Actions führt die Tests bei jedem Push aus.
-- Keine fremden Server einbinden (Datenschutz): Bibliotheken liegen in `lib/`, Schriften in `fonts/`, Lizenzen in `lizenzen/` und auf `impressum.html`.
+- Keine fremden Server einbinden (Datenschutz): Bibliotheken liegen in `lib/`, Schriften in `fonts/`, Lizenzen in `lizenzen/` und auf `impressum.html`. Einzige Ausnahme: der gemeinsame Speicher (`js/kern/abgleich.js`, `js/oberflaeche/gemeinsam.js`) spricht mit api.github.com, aber nur, wenn jemand selbst sein privates Repo und seinen Zugangsschlüssel einträgt. Der Schlüssel bleibt im Browser (`tabklavier.gemeinsam`), nie in Sicherung, Song-Datei oder Teilen-Link.
 - Offline-Speicher `sw.js`: bei Änderungen in `lib/`, `fonts/`, `icons/`, `css/` oder `js/` die `VERSION` hochzählen; neue Dateien in `css/` und `js/` in `FILES` eintragen (ein Test prüft das). Der Klavierklang in `klang/` wird erst beim ersten Anhören geladen und liegt in einem eigenen Speicher: bei Änderungen dort `KLANG` hochzählen.
 - Commits mit der GitHub-noreply-Adresse aus der repo-lokalen git-Konfiguration, nie mit einer privaten Mail.
 - Veröffentlichen heißt: Push auf `main`. Nach etwa einer Minute ist https://lukasschlotz.github.io/tabs-zu-klaviernoten/ aktuell.

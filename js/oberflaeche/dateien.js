@@ -64,9 +64,37 @@ export async function parseFile(kind, bytes){
 }
 
 /* ---------- Gespeicherte Dateien (Guitar Pro, PDF) ----------
-   Als Base64 im localStorage. Der hat meist 5 MB, Safari zählt aber doppelt: Dateien bekommen höchstens 1,6 Mio. Zeichen, der Rest bleibt für die Songs. */
+   Neu im Dateispeicher des Browsers (Cache Storage „klaviernoten-dateien“): Der fasst viel mehr als der localStorage.
+   Ältere Stände liegen als Base64 im localStorage. Der hat meist 5 MB, Safari zählt aber doppelt: Dateien bekommen dort
+   höchstens 1,6 Mio. Zeichen, der Rest bleibt für die Songs. Ohne Cache Storage (unsichere Adresse) geht es nur so. */
 export const FILE_PRE = 'tabklavier.file.', FILE_MAX = 600 * 1024, FILE_BUDGET = 1600000;
+const FILE_CACHE = 'klaviernoten-dateien';   // nicht „tabklavier-…“: Solche Speicher räumt sw.js bei neuen Versionen ab
+const hasCaches = () => typeof caches !== 'undefined' && window.isSecureContext !== false;
+const cacheUrl = id => new URL('dateien/' + id, location.href).href;
 const fileCache = {};   // Kennung → gelesene Datei, damit ein Songwechsel nicht neu rechnet
+let remoteSource = null;   // gemeinsamer Speicher: holt eine Datei, die hier fehlt
+export function setRemoteSource(fn){ remoteSource = fn; }
+async function cacheGet(id){
+  if(!hasCaches()) return null;
+  try { const r = await (await caches.open(FILE_CACHE)).match(cacheUrl(id)); return r ? new Uint8Array(await r.arrayBuffer()) : null; } catch (e) { return null; }
+}
+export async function storeBytes(id, bytes){
+  if(hasCaches()) try { await (await caches.open(FILE_CACHE)).put(cacheUrl(id), new Response(bytes)); return true; } catch (e) {}
+  return bytes.length <= FILE_MAX && putFile(id, b64enc(bytes));
+}
+/* Liegt die Datei schon auf diesem Gerät? */
+export async function hasLocalFile(id){ return getFile(id) !== null || (await cacheGet(id)) !== null; }
+/* Datei als Base64, nur von diesem Gerät (Sicherung, Hochladen) */
+export async function fileB64(id){ const b = getFile(id); if(b) return b; const c = await cacheGet(id); return c ? b64enc(c) : null; }
+/* Datei als Bytes: von diesem Gerät, sonst aus dem gemeinsamen Speicher (und dann hier ablegen) */
+export async function fileBytes(id){
+  const b = getFile(id); if(b) return b64dec(b);
+  const c = await cacheGet(id); if(c) return c;
+  if(!remoteSource) return null;
+  const r = await remoteSource(id);
+  if(r && fileId(r) === id){ await storeBytes(id, r); return r; }
+  return null;
+}
 export function putFile(id, b64){
   const key = FILE_PRE + id;
   try {
@@ -81,6 +109,7 @@ export function getFile(id){ try { return localStorage.getItem(FILE_PRE + id); }
 export function keepFile(name, bytes, parsed){
   const id = fileId(bytes);
   fileCache[id] = parsed;
+  if(hasCaches()){ storeBytes(id, bytes); return id; }
   if(bytes.length <= FILE_MAX && putFile(id, b64enc(bytes))) return id;
   app.note += ` Die Datei „${name}“ ist zu groß, um sie im Browser mitzuspeichern: Nach einem Songwechsel oder Neustart bitte neu laden.`;
   return '';
@@ -92,11 +121,15 @@ export function gcFiles(songs){
     for(let i = 0; i < localStorage.length; i++){ const k = localStorage.key(i); if(k && k.startsWith(FILE_PRE) && !refs.has(k.slice(FILE_PRE.length))) drop.push(k); }
     drop.forEach(k => localStorage.removeItem(k));
   } catch (e) {}
+  if(hasCaches()) caches.open(FILE_CACHE).then(c => c.keys().then(keys => {
+    const refs = fileRefs(songs);
+    keys.forEach(k => { const id = decodeURIComponent(k.url.split('/').pop()); if(!refs.has(id)) c.delete(k); });
+  })).catch(() => {});
 }
 /* Gespeicherte Dateien zu einer Liste von Songs, für Sicherung und Song-Datei */
-export function filesFor(songs){
+export async function filesFor(songs){
   const files = {};
-  fileRefs(songs).forEach(id => { const b = getFile(id); if(b) files[id] = b; });
+  for(const id of fileRefs(songs)){ const b = await fileB64(id); if(b) files[id] = b; }
   return files;
 }
 function fillTrack(t, res){
@@ -110,9 +143,9 @@ export async function loadFiles(){
     const list = todo.filter(t => t.fileId === id);
     try {
       if(!fileCache[id]){
-        const b64 = getFile(id);
-        if(!b64) throw new Error('nicht gespeichert');
-        fileCache[id] = await parseFile(list[0].kind, b64dec(b64));
+        const bytes = await fileBytes(id);
+        if(!bytes) throw new Error('nicht gespeichert');
+        fileCache[id] = await parseFile(list[0].kind, bytes);
       }
       list.forEach(t => fillTrack(t, fileCache[id]));
     } catch (e) { list.forEach(t => { t.missing = FILE_GONE(t); }); }

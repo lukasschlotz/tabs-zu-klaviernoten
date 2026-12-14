@@ -5,6 +5,7 @@ import { app } from './zustand.js';
 import { store, saveNow, openSong, newSong, deleteSong, renameSong, sendSong, saveAll, importBackup,
   setDir, setSort, createFolder, renameFolder, moveFolder, deleteFolder, moveSong, folderName } from './speicher.js';
 import { go } from './navigation.js';
+import { shared, syncText } from './gemeinsam.js';
 
 const SRC = {pdf: 'PDF', gp: 'Guitar Pro', chords: 'Akkorde', text: 'Text-Tab'};
 const FOLDER_IC = '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2.5h8.5A1.5 1.5 0 0 1 21 9v9.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z"/></svg>';
@@ -88,6 +89,7 @@ export function renderSongs(){
   }
   const n = store.lib.songs.length;
   $('songInfo').textContent = !store.canStore ? 'Dieser Browser erlaubt hier kein Speichern: Die Songs gehen beim Schließen verloren. Vorher „Alle Songs als Datei sichern“.'
+    : shared() ? `${n ? plural(n, 'Song', 'Songs') + ', g' : 'G'}emeinsamer Speicher ${shared().repo}. ${syncText()}`
     : `Läuft komplett im Browser, nichts wird hochgeladen. ${n ? `${plural(n, 'Song', 'Songs')} auf diesem Gerät.` : 'Songs bleiben auf diesem Gerät.'}`;
   $('songSave').hidden = !n;
 }
@@ -189,4 +191,5 @@ export function initSongliste(){
   });
   on('screen', name => { if(name === 'liste'){ if(app.opened) saveNow(); renderSongs(); } });
   on('saved', () => { if(!$('s-liste').hidden) renderSongs(); });
+  on('synced', () => { if(!$('s-liste').hidden) renderSongs(); });
 }

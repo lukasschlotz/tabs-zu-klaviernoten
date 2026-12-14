@@ -43,7 +43,7 @@ button:hover{border-color:var(--acc)}
 
 <h2>Datenschutz</h2>
 <div class="box">
-  <p><strong>Kurz gesagt:</strong> Keine Cookies, keine Statistik, keine Werbung. Tabs, Akkorde und Dateien, die du einfügst oder lädst, verlassen deinen Browser nicht, außer du teilst sie selbst per Link oder Datei. Schriften, Programmbibliotheken und der Klavierklang kommen vom selben Server wie die Seite, es werden keine fremden Dienste aufgerufen.</p>
+  <p><strong>Kurz gesagt:</strong> Keine Cookies, keine Statistik, keine Werbung. Tabs, Akkorde und Dateien, die du einfügst oder lädst, verlassen deinen Browser nicht, außer du teilst sie selbst per Link oder Datei oder verbindest selbst einen gemeinsamen Speicher in deinem eigenen GitHub-Repo. Schriften, Programmbibliotheken und der Klavierklang kommen vom selben Server wie die Seite; andere Dienste werden nur aufgerufen, wenn du den gemeinsamen Speicher einrichtest.</p>
 </div>
 
 <h3>Verantwortlich</h3>
@@ -53,10 +53,14 @@ button:hover{border-color:var(--acc)}
 <p>Die Seite liegt bei GitHub Pages, einem Dienst der GitHub, Inc. (USA). Beim Aufruf verarbeitet GitHub technisch notwendige Daten wie deine IP-Adresse, den Zeitpunkt, die aufgerufene Datei und die Browserkennung, um die Seite auszuliefern. Nach eigener Angabe speichert GitHub die IP-Adresse der Besucher aus Sicherheitsgründen. Dabei können Daten in die USA übertragen werden. Rechtsgrundlage ist Art. 6 Abs. 1 lit. f DSGVO: das berechtigte Interesse, die Seite sicher und zuverlässig bereitzustellen. Ich selbst erhalte von diesen Daten nichts. Näheres in der <a href="https://docs.github.com/de/site-policy/privacy-policies/github-general-privacy-statement" target="_blank" rel="noopener">Datenschutzerklärung von GitHub</a>.</p>
 
 <h3>Was in deinem Browser bleibt</h3>
-<p>Damit deine Songs beim nächsten Besuch wieder da sind, speichert die Seite sie im lokalen Speicher deines Browsers (localStorage): je Song den Titel, die Akkord-Sheets, die Einstellungen und den Zeitpunkt der letzten Änderung. Geladene Guitar-Pro-Dateien und Tab-PDFs bis 600 KB liegen dort als Kopie. Nichts davon wird übertragen. Die Dateien werden nur in deinem Browser gelesen, auch das Vorspielen läuft dort. Den Klavierklang lädt die Seite erst beim ersten Anhören und hält ihn dann im Browser-Speicher, damit er auch ohne Internet klingt.</p>
+<p>Damit deine Songs beim nächsten Besuch wieder da sind, speichert die Seite sie im lokalen Speicher deines Browsers (localStorage): je Song den Titel, die Akkord-Sheets, die Einstellungen und den Zeitpunkt der letzten Änderung. Geladene Guitar-Pro-Dateien und Tab-PDFs liegen als Kopie im Dateispeicher des Browsers (Cache Storage). Ohne gemeinsamen Speicher wird nichts davon übertragen. Die Dateien werden nur in deinem Browser gelesen, auch das Vorspielen läuft dort. Den Klavierklang lädt die Seite erst beim ersten Anhören und hält ihn dann im Browser-Speicher, damit er auch ohne Internet klingt.</p>
 <p>„Alle Songs als Datei sichern“ in der Songliste und „Teilen → Als Datei“ bei einem Song legen eine Datei auf deinem Gerät ab oder geben sie an das Teilen-Menü deines Geräts; hochgeladen wird sie nicht. Für den Betrieb ohne Internet hält der Browser außerdem eine Kopie der Seite, der Schriften und der Bibliotheken vor; darin stehen keine Eingaben.</p>
-<p>Einzelne Songs löschst du in der Songliste. Der Knopf hier löscht alle gespeicherten Songs und Dateien in diesem Browser. Dasselbe erreichst du, wenn du in den Einstellungen des Browsers die Websitedaten dieser Seite löschst.</p>
+<p>Einzelne Songs löschst du in der Songliste. Der Knopf hier löscht alle gespeicherten Songs und Dateien in diesem Browser und trennt den gemeinsamen Speicher; das Repo bei GitHub bleibt dabei, wie es ist. Dasselbe erreichst du, wenn du in den Einstellungen des Browsers die Websitedaten dieser Seite löschst.</p>
 <p><button id="clear" type="button">Alle gespeicherten Songs löschen</button><span class="ok" id="ok" role="status"></span></p>
+
+<h3>Gemeinsamer Speicher (nur wenn du ihn einrichtest)</h3>
+<p>Unter „Gemeinsam nutzen“ kannst du die Seite mit einem eigenen, privaten Repo bei GitHub verbinden, damit mehrere Geräte und Personen dieselben Songs sehen. Dann schickt dein Browser deine Songs, Ordner und die geladenen PDF- und Guitar-Pro-Dateien direkt an die Schnittstelle von GitHub (api.github.com) und holt sie von dort; dabei verarbeitet GitHub, Inc. (USA) auch technische Daten wie deine IP-Adresse. Die Daten liegen in deinem Konto bei GitHub, es gelten dein Vertrag und die <a href="https://docs.github.com/de/site-policy/privacy-policies/github-general-privacy-statement" target="_blank" rel="noopener">Datenschutzerklärung von GitHub</a>. Ich als Anbieter der Seite bekomme davon nichts. Den Zugangsschlüssel speichert die Seite nur in deinem Browser und schickt ihn nur an GitHub. „Trennen“ beendet die Verbindung auf diesem Gerät; löschen kannst du die Daten in deinem Repo bei GitHub.</p>
+<p>„Zugang an ein anderes Gerät geben“ erzeugt einen Link, in dem der Zugangsschlüssel hinter dem Zeichen # steckt. Diesen Teil schickt der Browser an keinen Server, die Seite entfernt ihn nach dem Öffnen aus der Adresse. Wer den Link hat, kann aber eure Songs lesen und ändern: Schicke ihn nur an dich selbst oder deine Band. Ist er in falsche Hände geraten, lösche den Schlüssel bei GitHub und lege einen neuen an.</p>
 
 <h3>Teilen per Link</h3>
 <p>Mit „Teilen → Als Link“ packt die Seite die Akkord-Sheets, Text-Tabs aus älteren Songs und die Einstellungen komprimiert in den Teil der Adresse hinter dem Zeichen #. Diesen Teil schickt der Browser beim Aufruf nicht an GitHub oder einen anderen Server; die Seite liest ihn erst in deinem Browser aus. Ein Link wird also nirgends gespeichert, er enthält den Inhalt selbst.</p>
@@ -95,6 +99,7 @@ clear.addEventListener('click',()=>{
   try{
     const keys=[]; for(let i=0;i<localStorage.length;i++){ const k=localStorage.key(i); if(k && k.startsWith('tabklavier.')) keys.push(k); }
     keys.forEach(k=>localStorage.removeItem(k));
+    if(typeof caches!=='undefined') caches.delete('klaviernoten-dateien').catch(()=>{});
   }catch(e){ msg='Der Browser lässt das hier nicht zu.'; }
   ok.textContent=msg;
 });

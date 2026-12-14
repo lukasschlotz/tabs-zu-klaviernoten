@@ -1021,6 +1021,138 @@ test('Probenmodus: Stufen der Notengröße', () => {
   eq(A.zoomStep(0.5, -1), 0.8, 'unten begrenzt');
 });
 
+/* ---------- Gemeinsamer Speicher (GitHub) ---------- */
+async function atest(name, fn) {
+  try { await fn(); passed++; console.log('ok   ' + name); }
+  catch (e) { failed++; console.log('FAIL ' + name + '\n     ' + String(e.message).split('\n').join('\n     ')); }
+}
+// Nachgebaute GitHub-API: Contents (lesen, schreiben mit sha, Ordner auflisten, roh), Blobs, Repo-Info
+function fakeGitHub(opt = {}) {
+  const files = new Map(); let n = 0;
+  const gh = { files, puts: 0, beforePut: null, bigLimit: opt.bigLimit || Infinity };
+  const resp = (status, body, raw) => ({ ok: status >= 200 && status < 300, status, headers: { get: () => null },
+    json: async () => body, arrayBuffer: async () => raw });
+  gh.fetch = async (url, o) => {
+    const m = /^https:\/\/api\.github\.com\/repos\/band\/daten(.*)$/.exec(url);
+    if (!m) return resp(404, {});
+    if (o.headers.Authorization !== 'Bearer ' + 'x'.repeat(30)) return resp(401, {});
+    const path = m[1].split('/').map(decodeURIComponent).join('/');
+    if (path === '') return resp(200, { private: true, full_name: 'band/daten', default_branch: 'main' });
+    const bl = /^\/git\/blobs\/(.+)$/.exec(path);
+    if (bl) { const f = [...files.values()].find(x => x.sha === bl[1]); return f ? resp(200, { content: f.b64, encoding: 'base64' }) : resp(404, {}); }
+    const p = (/^\/contents\/(.+)$/.exec(path) || [])[1];
+    if (!p) return resp(404, {});
+    if (o.method === 'GET') {
+      const f = files.get(p);
+      if (f) {
+        if (o.headers.Accept.includes('raw')) { const b = A.b64dec(f.b64); return resp(200, null, b.buffer.slice(b.byteOffset, b.byteOffset + b.length)); }
+        const big = f.b64.length > gh.bigLimit;
+        return resp(200, { type: 'file', sha: f.sha, encoding: big ? 'none' : 'base64', content: big ? '' : f.b64.replace(/(.{60})/g, '$1\n') });
+      }
+      const kids = [...files.keys()].filter(k => k.startsWith(p + '/')).map(k => ({ type: 'file', name: k.slice(p.length + 1) }));
+      return kids.length ? resp(200, kids) : resp(404, {});
+    }
+    if (o.method === 'PUT') {
+      if (gh.beforePut) { const h = gh.beforePut; gh.beforePut = null; await h(p); }
+      const b = JSON.parse(o.body), f = files.get(p);
+      if (f && b.sha !== f.sha) return resp(b.sha ? 409 : 422, {});
+      if (!f && b.sha) return resp(409, {});
+      const sha = 'sha' + (++n); files.set(p, { b64: b.content, sha }); gh.puts++;
+      return resp(f ? 200 : 201, { content: { sha } });
+    }
+    return resp(405, {});
+  };
+  gh.client = (token = 'x'.repeat(30)) => A.ghClient(gh.fetch, 'band/daten', token);
+  gh.text = p => new TextDecoder().decode(A.b64dec(files.get(p).b64));
+  return gh;
+}
+// Ein Gerät mit eigener Songliste und eigenen Dateien
+function device() {
+  const d = { lib: { songs: [], folders: [], gone: { s: {}, f: {} } }, files: {}, clock: 1000 };
+  d.io = { local: () => JSON.parse(JSON.stringify(d.lib)), save: m => { d.lib = { songs: m.songs, folders: m.folders, gone: m.gone }; },
+    fileB64: async id => d.files[id] || null, now: () => d.clock };
+  d.song = (id, title, changed, extra = {}) => { d.lib.songs = d.lib.songs.filter(x => x.id !== id).concat([Object.assign({ id, changed, state: { s: { title }, t: extra.t || [] } }, extra.folder ? { folder: extra.folder } : {})]); };
+  d.titles = () => d.lib.songs.map(x => x.id + ':' + x.state.s.title + (x.folder ? '@' + x.folder : '')).sort();
+  return d;
+}
+
+await atest('Gemeinsam: zwei Geräte, Dateien, Löschen, gleichzeitiges Schreiben', async () => {
+  const gh = fakeGitHub(), a = device(), b = device();
+  const pdf = new Uint8Array([37, 80, 68, 70, 1, 2, 3, 250]), fid = A.fileId(pdf);
+  a.lib.folders = [{ id: 'dRock', name: 'Rock', parent: '', changed: 900 }];
+  a.song('s1', 'Wonderwall', 1000, { folder: 'dRock', t: [{ kind: 'pdf', name: 'Gitarre 2', file: 'Gitarre 2.PDF', fileId: fid }] });
+  a.song('s2', 'Zombie', 1000);
+  a.files[fid] = A.b64enc(pdf);
+  let r = await A.syncShared(gh.client(), a.io);
+  eq([r.pushed, r.up, r.toLocal, [...gh.files.keys()].sort()], [true, 1, false, ['dateien/' + fid + '.pdf', 'songs.json']], 'A lädt hoch');
+  eq(/"songs":\[\n\{"id":"s1"/.test(gh.text('songs.json')), true, 'ein Song je Zeile');
+  r = await A.syncShared(gh.client(), b.io);
+  eq([r.pushed, r.toLocal, r.stats, b.titles(), b.lib.folders.map(f => f.name)], [false, true, { neu: 2, geaendert: 0, weg: 0 }, ['s1:Wonderwall@dRock', 's2:Zombie'], ['Rock']], 'B holt alles');
+  eq([...(await gh.client().getFile('dateien/' + r.remoteFiles.get(fid)))], [...pdf], 'Datei kommt unverändert an');
+
+  // B löscht s2 und ändert s1, A hat s2 vorher noch geändert und legt s3 an
+  a.song('s2', 'Zombie (live)', 1500); a.song('s3', 'Creep', 2100);
+  b.lib.songs = b.lib.songs.filter(x => x.id !== 's2'); b.lib.gone.s.s2 = 2000; b.song('s1', 'Wonderwall (Capo 2)', 2000, { folder: 'dRock', t: b.lib.songs[0].state.t });
+  await A.syncShared(gh.client(), b.io);
+  r = await A.syncShared(gh.client(), a.io);
+  eq([a.titles(), r.stats], [['s1:Wonderwall (Capo 2)@dRock', 's3:Creep'], { neu: 0, geaendert: 1, weg: 1 }], 'A: Löschung von B gilt, Änderung von B gilt, s3 bleibt');
+  await A.syncShared(gh.client(), b.io);
+  eq(b.titles(), a.titles(), 'beide gleich');
+
+  // Wer nach dem Löschen noch ändert, holt den Song zurück
+  a.clock = 3000; a.song('s2', 'Zombie (neu)', 3000);
+  await A.syncShared(gh.client(), a.io); await A.syncShared(gh.client(), b.io);
+  eq([b.titles().includes('s2:Zombie (neu)'), 's2' in b.lib.gone.s], [true, false], 'geändert nach dem Löschen: wieder da');
+
+  // Ordner gelöscht auf B (Songs rutschen nach oben), auf A vorher umbenannt
+  a.lib.folders[0] = Object.assign({}, a.lib.folders[0], { name: 'Rock alt', changed: 3500 });
+  const rm = A.removeFolder(b.lib.folders, b.lib.songs, 'dRock', 3600); b.lib.folders = rm.folders; b.lib.songs = rm.songs; b.lib.gone.f.dRock = 3600;
+  await A.syncShared(gh.client(), a.io); await A.syncShared(gh.client(), b.io); await A.syncShared(gh.client(), a.io);
+  eq([a.lib.folders.length, a.titles()[0]], [0, 's1:Wonderwall (Capo 2)'], 'Ordner weg, Song oben');
+
+  // Gleichzeitig: B schreibt songs.json, während A gerade schreiben will → A liest neu und führt zusammen
+  a.clock = b.clock = 5000; a.song('s4', 'Song A', 5000); b.song('s5', 'Song B', 5000);
+  gh.beforePut = async p => { if (p === 'songs.json') await A.syncShared(gh.client(), b.io); };
+  r = await A.syncShared(gh.client(), a.io);
+  eq(r.pushed, true);
+  await A.syncShared(gh.client(), b.io);
+  eq([a.titles().filter(t => /s[45]/.test(t)), b.titles()], [['s4:Song A', 's5:Song B'], a.titles()], 'beide neuen Songs überall');
+
+  // Nichts geändert: kein Schreiben
+  const puts = gh.puts; r = await A.syncShared(gh.client(), a.io);
+  eq([r.pushed, r.toLocal, gh.puts], [false, false, puts], 'nichts zu tun');
+});
+
+await atest('Gemeinsam: große songs.json über Blobs, Fehler, fremde Dateien', async () => {
+  const gh = fakeGitHub({ bigLimit: 50 }), a = device(), b = device();
+  for (let i = 0; i < 5; i++) a.song('s' + i, 'Song ' + i + ' äöü ♯', 1000 + i);
+  await A.syncShared(gh.client(), a.io); await A.syncShared(gh.client(), b.io);
+  eq(b.titles(), a.titles(), 'über git/blobs gelesen, Umlaute heil');
+  let err = null; try { await A.syncShared(gh.client('y'.repeat(30)), a.io); } catch (e) { err = e.code; }
+  eq(err, 'auth');
+  err = null; try { await A.ghClient(async () => { throw new TypeError('Failed to fetch'); }, 'band/daten', 'x'.repeat(30)).info(); } catch (e) { err = e.code; }
+  eq(err, 'offline');
+  gh.files.set('songs.json', { b64: A.b64enc(new TextEncoder().encode('{"app":"etwas anderes","songs":[]}')), sha: 'x1' });
+  err = null; try { await A.syncShared(gh.client(), a.io); } catch (e) { err = e.code; }
+  eq(err, 'format', 'fremde songs.json wird nicht überschrieben');
+});
+
+test('Gemeinsam: Zusammenführen, Löschmarken, Zugangs-Link', () => {
+  const st = t => ({ s: { title: t }, t: [] });
+  // A in B verschoben (hier), B in A verschoben (anderes Gerät): kein Kreis
+  const m = A.mergeShared({ songs: [{ id: 's1', changed: 5, state: st('lokal') }], folders: [{ id: 'dA', name: 'A', parent: 'dB', changed: 6 }, { id: 'dB', name: 'B', parent: '', changed: 5 }], gone: { s: {}, f: {} } },
+    { songs: [{ id: 's1', changed: 5, state: st('Repo') }], folders: [{ id: 'dA', name: 'A', parent: '', changed: 5 }, { id: 'dB', name: 'B', parent: 'dA', changed: 6 }], gone: { s: { s9: 1 }, f: {} } }, 10);
+  eq([m.songs[0].state.s.title, m.folders.map(f => f.id + '<' + f.parent), m.toLocal, m.toRemote], ['Repo', ['dA<', 'dB<dA'], true, true], 'gleich alt: Repo gilt; Kreis aufgelöst');
+  const old = A.mergeShared({ songs: [], folders: [], gone: { s: { s1: 1 }, f: {} } }, { songs: [], folders: [], gone: { s: {}, f: {} } }, 1 + A.GONE_KEEP);
+  eq(old.gone.s, {}, 'alte Löschmarken fallen weg');
+  eq(A.readLib(JSON.stringify({ songs: [], gone: { s: { s1: 5, 'bö se': 3, s2: 'x' }, f: { dA: 7 } } })).gone, { s: { s1: 5 }, f: { dA: 7 } });
+  const back = A.readShared(A.encodeShared({ songs: [{ id: 's1', changed: 5, folder: 'dA', state: st('X') }], folders: [{ id: 'dA', name: 'A', parent: '', changed: 1 }], gone: { s: { s2: 3 }, f: {} } }, 0));
+  eq([back.songs[0].folder, back.gone.s.s2], ['dA', 3]);
+  eq(A.unpackAccess(A.packAccess('lukas/tabs-daten', 'github_pat_' + 'A1'.repeat(20))), { repo: 'lukas/tabs-daten', token: 'github_pat_' + 'A1'.repeat(20) });
+  eq([A.unpackAccess('kaputt'), A.unpackAccess(A.packAccess('böse repo', 'x'.repeat(30)))], [null, null]);
+  eq([...A.sharedFileNames([{ state: { t: [{ fileId: 'f1', file: 'Riff.gp5', kind: 'gp' }, { fileId: 'f2', file: 'ohne Endung', kind: 'pdf' }] } }]).values()], ['f1.gp5', 'f2.pdf']);
+});
+
 /* ---------- Offline-Speicher ---------- */
 test('Offline: jede Datei in css/ und js/ steht in sw.js, jede Datei aus sw.js gibt es', () => {
   const fs = require('fs'), path = require('path'), root = path.join(__dirname, '..');

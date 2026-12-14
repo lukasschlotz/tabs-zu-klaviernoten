@@ -49,19 +49,32 @@ export function cleanSongs(list){
   }
   return out;
 }
+/* Löschmarken {s:{Song: Zeit}, f:{Ordner: Zeit}} für den gemeinsamen Speicher (abgleich.js); mit now fallen alte weg */
+export const GONE_KEEP=400*864e5;   // gut ein Jahr
+export function cleanGone(g, now){
+  const one=m=>{
+    const out={};
+    if(m && typeof m==='object' && !Array.isArray(m)) for(const k of Object.keys(m)){
+      const v=Math.round(+m[k]);
+      if(/^[\w-]{1,41}$/.test(k) && v>0 && (!now || now-v<GONE_KEEP)) out[k]=v;
+    }
+    return out;
+  };
+  return {s:one(g && g.s), f:one(g && g.f)};
+}
 /* Songliste aus dem Speicher (tabklavier.songs) lesen */
 export function readLib(raw){
   let d=null; try{ d=JSON.parse(raw||'null'); }catch(e){ return null; }
   if(!d || typeof d!=='object' || !Array.isArray(d.songs)) return null;
   const folders=cleanFolders(d.folders), songs=fixFolders(cleanSongs(d.songs), folders);
   return {v:1, cur: songs.some(x=>x.id===d.cur) ? d.cur : songs.length ? songs[0].id : null, songs, folders,
-    dir: folders.some(f=>f.id===d.dir) ? d.dir : '', sort: d.sort==='recent' ? 'recent' : 'name'};
+    dir: folders.some(f=>f.id===d.dir) ? d.dir : '', sort: d.sort==='recent' ? 'recent' : 'name', gone: cleanGone(d.gone)};
 }
 /* Alten Einzelstand (tabklavier.v1) als ersten Song übernehmen */
 export function migrateLegacy(raw, now, id){
   let d=null; try{ d=JSON.parse(raw||'null'); }catch(e){ return null; }
   const state=normState(d); if(!state) return null;
-  return {v:1, cur:id, songs:[{id, changed:now, state}], folders:[], dir:'', sort:'name'};
+  return {v:1, cur:id, songs:[{id, changed:now, state}], folders:[], dir:'', sort:'name', gone:{s:{}, f:{}}};
 }
 /* Sicherungsdatei: alle Songs, dazu die gespeicherten Guitar-Pro- und PDF-Dateien (Base64) und die Ordner.
    Ältere Fassungen der Seite lesen sie auch: folders und folder übergehen sie. */

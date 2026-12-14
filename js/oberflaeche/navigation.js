@@ -1,8 +1,8 @@
-/* Bildschirme über die Adresse (#liste, #quelle, #spuren, #noten, #hilfe): so gehen Zurück-Knopf und Wischgeste */
-import { $, emit } from './basis.js';
+/* Bildschirme über die Adresse (#liste, #quelle, #spuren, #noten, #hilfe, #gemeinsam): so gehen Zurück-Knopf und Wischgeste */
+import { $, emit, on } from './basis.js';
 import { app, songTitle } from './zustand.js';
 
-const SCREENS = ['liste', 'quelle', 'spuren', 'noten', 'hilfe'];
+const SCREENS = ['liste', 'quelle', 'spuren', 'noten', 'hilfe', 'gemeinsam'];
 const SONG_SCREENS = ['quelle', 'spuren', 'noten'];
 export const nav = {cur: '', prev: ''};
 
@@ -45,7 +45,8 @@ export function updateKopf(){
 }
 
 export function initNavigation(){
-  window.addEventListener('hashchange', () => { if(!location.hash.startsWith('#song=')) route(); });
+  on('title', updateKopf);
+  window.addEventListener('hashchange', () => { if(!location.hash.startsWith('#song=') && !location.hash.startsWith('#verbinden=')) route(); });
   document.addEventListener('click', e => {
     const back = e.target.closest('[data-back]');
     if(back){ e.preventDefault(); if(nav.prev && nav.prev !== 'hilfe') history.back(); else go('liste'); return; }

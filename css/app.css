@@ -97,6 +97,29 @@ label.feld>input,label.feld>select,label.feld>textarea{color:var(--ink)}
 .song-menu p{flex:1 1 100%}
 .frage{flex:1 1 100%;display:flex;flex-wrap:wrap;align-items:center;gap:10px;border-color:#6b3a2b}
 .frage p{flex:1 1 260px}
+/* Gemeinsamer Speicher */
+.sync-chip{gap:8px;position:relative}
+.sync-chip .dot{width:9px;height:9px;border-radius:50%;background:var(--line2);flex:none}
+.sync-chip[data-state=ok] .dot{background:#5fd38d}
+.sync-chip[data-state=busy] .dot{background:var(--acc);animation:puls 1s ease-in-out infinite alternate}
+.sync-chip[data-state=offline] .dot{background:var(--mute)}
+.sync-chip[data-state=fehler] .dot{background:var(--warn)}
+.sync-chip[data-state=aus] .dot{display:none}
+@keyframes puls{from{opacity:1}to{opacity:.3}}
+@media (prefers-reduced-motion:reduce){.sync-chip[data-state=busy] .dot{animation:none}}
+@media (max-width:560px){.sync-chip span{display:none}}
+.gemeinsam .lead{flex:none}
+.gemeinsam .lead p{max-width:70ch}
+.gemeinsam .card{max-width:760px}
+.gemeinsam h2{font-size:20px}
+.gm-repo{display:flex;align-items:center;gap:10px;font-size:18px;color:var(--acc)}
+.gm-repo span{color:var(--ink)}
+.gm-schritte{display:flex;flex-direction:column;gap:10px;padding-left:22px;color:var(--mute)}
+.gm-schritte b{color:var(--ink)}
+.gm-schritte a{color:var(--ink)}
+#gmState.warn{color:var(--warn)}
+#gmLinkOut{font-family:var(--mono);font-size:13px}
+
 /* Ordner, Suche */
 .liste-werkzeug{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 .liste-werkzeug input[type=search]{flex:1 1 260px;width:auto;border-radius:12px;padding:0 14px}

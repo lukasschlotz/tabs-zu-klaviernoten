@@ -23,6 +23,7 @@
   <header class="top wrap">
     <svg class="logo" width="36" height="36" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#202026"/><path d="M38 12v28.5" stroke="#ff5b2e" stroke-width="5" stroke-linecap="round"/><path d="M38 12c2 7 12 9 12 18" fill="none" stroke="#ff5b2e" stroke-width="5" stroke-linecap="round"/><ellipse cx="30" cy="44" rx="10" ry="7.5" transform="rotate(-22 30 44)" fill="#ff5b2e"/></svg>
     <span class="brand">Tabs zu Klaviernoten</span>
+    <a class="btn sync-chip" href="#gemeinsam" data-go="gemeinsam" id="syncChip" data-state="aus"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 18.5h10.5a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.6 9.6 4.5 4.5 0 0 0 7 18.5z"/></svg><span id="syncChipText">Gemeinsam nutzen</span><i class="dot" aria-hidden="true"></i></a>
     <a class="btn" href="#hilfe" data-go="hilfe">Hilfe</a>
   </header>
   <main class="wrap stack">
@@ -316,6 +317,51 @@
   </main>
 </section>
 
+<!-- ============ Gemeinsamer Speicher ============ -->
+<section class="screen" id="s-gemeinsam" aria-labelledby="h-gemeinsam" hidden>
+  <header class="top wrap">
+    <a class="btn back" href="#liste" data-back><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>Songs</a>
+  </header>
+  <main class="wrap stack gemeinsam">
+    <div class="lead">
+      <h1 id="h-gemeinsam">Gemeinsamer Speicher</h1>
+      <p>Damit seht ihr alle dieselben Songs, Ordner, PDFs und Guitar-Pro-Dateien, auf jedem Gerät, und jeder kann etwas anlegen. Alles liegt in einem privaten GitHub-Repo, das nur ihr öffnen könnt. Abgeglichen wird von selbst, sobald Internet da ist; die Noten gehen danach auch offline.</p>
+    </div>
+
+    <div class="card stack-s" id="gmFrage" hidden>
+      <p id="gmFrageText"></p>
+      <div class="row"><button type="button" class="pri big" id="gmJa">Verbinden</button><button type="button" class="big" id="gmNein">Abbrechen</button></div>
+      <p class="mute small">Nur bestätigen, wenn der Link von euch selbst kommt.</p>
+    </div>
+
+    <div class="card stack-s" id="gmAn" hidden>
+      <p class="gm-repo"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 18.5h10.5a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.6 9.6 4.5 4.5 0 0 0 7 18.5z"/></svg><span>Verbunden mit <b id="gmRepoText"></b></span></p>
+      <p class="mute" id="gmState" role="status"></p>
+      <div class="row">
+        <button type="button" class="pri" id="gmNow">Jetzt abgleichen</button>
+        <button type="button" id="gmPass">Zugang an ein anderes Gerät geben</button>
+        <a class="btn" id="gmOpen" href="https://github.com/" target="_blank" rel="noopener">Repo bei GitHub öffnen</a>
+        <button type="button" class="danger" id="gmOff">Trennen</button>
+      </div>
+      <input type="text" id="gmLinkOut" readonly hidden aria-label="Zugangs-Link">
+      <p class="mute small">„Zugang an ein anderes Gerät geben“ schickt einen Link, etwa per AirDrop aufs iPad. Wer ihn hat, kann eure Songs sehen und ändern: nur an euch selbst schicken. „Trennen“ beendet den Abgleich auf diesem Gerät, die Songs bleiben hier.</p>
+    </div>
+
+    <div class="card stack-s" id="gmAus">
+      <h2>Einrichten (einmal, etwa 5 Minuten am Computer)</h2>
+      <ol class="gm-schritte">
+        <li>Bei GitHub ein <b>privates</b> Repo anlegen, etwa „klaviernoten-daten“: <a href="https://github.com/new" target="_blank" rel="noopener">github.com/new</a>, „Private“ wählen. Es darf leer bleiben.</li>
+        <li>Einen Zugangsschlüssel anlegen, der nur für dieses Repo gilt: <a href="https://github.com/settings/personal-access-tokens/new?name=Tabs%20zu%20Klaviernoten&amp;description=Gemeinsamer%20Speicher%20f%C3%BCr%20Tabs%20zu%20Klaviernoten&amp;expires_in=none&amp;contents=write" target="_blank" rel="noopener">neuen Schlüssel anlegen</a>. Name und Rechte sind schon eingetragen. Bei „Repository access“ <b>„Only select repositories“</b> und das Repo aus Schritt 1 wählen, dann „Generate token“ und den Schlüssel kopieren.</li>
+        <li>Hier eintragen und „Verbinden“ tippen. Für das zweite Gerät danach „Zugang an ein anderes Gerät geben“.</li>
+      </ol>
+      <label class="feld">Repo<input type="text" id="gmRepo" placeholder="deinname/klaviernoten-daten" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+      <label class="feld">Zugangsschlüssel<input type="password" id="gmToken" placeholder="github_pat_…" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+      <div class="row"><button type="button" class="pri big" id="gmGo">Verbinden</button></div>
+      <p class="mute small">Der Schlüssel bleibt auf diesem Gerät und geht nur an GitHub. Ohne Verbindung bleibt alles wie bisher nur auf diesem Gerät.</p>
+    </div>
+  </main>
+</section>
+
 <!-- ============ Hilfe ============ -->
 <section class="screen" id="s-hilfe" aria-labelledby="h-hilfe" hidden>
   <header class="top wrap">
@@ -376,6 +422,14 @@
           <li>Die Übe-Leiste über den Noten bremst oder beschleunigt von 40 bis 200 %, spielt eine Schleife, nur eine Hand oder zählt einen Takt ein.</li>
           <li>Einen Takt antippen: „Ab hier anhören“ oder „Diese Zeile in Schleife üben“. Mit „Ganzes Stück“ neben „Schleife“ lassen sich ein Abschnitt oder Takte von–bis wählen.</li>
           <li>Der Klavierklang ist ein aufgenommener Flügel (Salamander Grand Piano). Er wird beim ersten Anhören geladen, bis etwa 2 MB, und danach im Browser gespeichert.</li>
+        </ul>
+      </div>
+      <div>
+        <h2>Gemeinsamer Speicher</h2>
+        <ul>
+          <li>Mit „Gemeinsam nutzen“ oben in der Songliste seht ihr in der Band alle dieselben Songs, Ordner und Dateien. Sie liegen in einem privaten GitHub-Repo; wie man es einrichtet, steht dort.</li>
+          <li>Abgeglichen wird von selbst: beim Öffnen, nach jeder Änderung und alle anderthalb Minuten. Ohne Internet arbeitet die Seite weiter und gleicht später ab. Die PDFs und Guitar-Pro-Dateien kommen mit aufs Gerät, damit die Noten auch im Proberaum ohne Netz gehen.</li>
+          <li>Ändern zwei Leute denselben Song, gilt die zuletzt gespeicherte Fassung. Gelöschte Songs verschwinden überall; GitHub hebt jeden Stand im Verlauf des Repos auf.</li>
         </ul>
       </div>
       <div>

@@ -5,7 +5,7 @@
 // (ein Test prüft das).
 // Klavierklang (klang/): erst beim ersten Anhören geladen, dann in einem eigenen Speicher, der neue Versionen übersteht.
 // Ändern sich Dateien in klang/, KLANG hochzählen.
-const VERSION = 'tabklavier-4';
+const VERSION = 'tabklavier-5';
 const KLANG = 'tabklavier-klang-1';
 const FILES = [
   './', 'index.html', 'impressum.html', 'favicon.svg', 'manifest.webmanifest',
@@ -13,11 +13,11 @@ const FILES = [
   'fonts/archivo-latin-400-normal.woff2', 'fonts/archivo-latin-600-normal.woff2', 'fonts/archivo-latin-800-normal.woff2',
   'fonts/jetbrains-mono-latin-400-normal.woff2', 'fonts/jetbrains-mono-latin-600-normal.woff2',
   'lib/vexflow.js', 'lib/alphaTab.min.js', 'lib/pdf.min.js', 'lib/pdf.worker.min.js',
-  'css/app.css', 'js/app.js', 'js/kern/akkorde.js', 'js/kern/beispiel.js', 'js/kern/guitarpro.js', 'js/kern/index.js',
+  'css/app.css', 'js/app.js', 'js/kern/abgleich.js', 'js/kern/akkorde.js', 'js/kern/beispiel.js', 'js/kern/guitarpro.js', 'js/kern/index.js',
   'js/kern/klaviermodus.js', 'js/kern/midi.js', 'js/kern/musicxml.js', 'js/kern/notenwerte.js',
   'js/kern/pdf.js', 'js/kern/probe.js', 'js/kern/rhythmus.js', 'js/kern/songliste.js', 'js/kern/teilen.js', 'js/kern/texttab.js',
   'js/kern/tonhoehen.js', 'js/kern/ueben.js', 'js/kern/wiederholungen.js', 'js/kern/zusammenfuehren.js',
-  'js/oberflaeche/basis.js', 'js/oberflaeche/dateien.js', 'js/oberflaeche/einstellungen.js', 'js/oberflaeche/klang.js',
+  'js/oberflaeche/basis.js', 'js/oberflaeche/dateien.js', 'js/oberflaeche/einstellungen.js', 'js/oberflaeche/gemeinsam.js', 'js/oberflaeche/klang.js',
   'js/oberflaeche/navigation.js', 'js/oberflaeche/noten.js', 'js/oberflaeche/notenbild.js',
   'js/oberflaeche/probenmodus.js', 'js/oberflaeche/quelle.js', 'js/oberflaeche/songliste.js', 'js/oberflaeche/speicher.js',
   'js/oberflaeche/spuren.js', 'js/oberflaeche/teilen.js', 'js/oberflaeche/zustand.js'
