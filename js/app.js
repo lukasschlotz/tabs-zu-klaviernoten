@@ -1,5 +1,5 @@
 /* Start der Seite: Module verbinden, Songliste lesen, geteilten Link öffnen, ersten Bildschirm zeigen */
-import { $, setStatus, initStatus, framed } from './oberflaeche/basis.js';
+import { $, setStatus, initStatus, framed, on } from './oberflaeche/basis.js';
 import { app } from './oberflaeche/zustand.js';
 import { store, restore, refresh, openSong, saveNow } from './oberflaeche/speicher.js';
 import { initNavigation, route, go, nav } from './oberflaeche/navigation.js';
@@ -47,8 +47,15 @@ window.addEventListener('hashchange', () => {
   if(location.hash.startsWith('#song=') && takeShare()) go('noten', true);
   else if(location.hash.startsWith('#verbinden=') && takeConnect()) go('gemeinsam', true);
 });
-// Songliste in einem anderen Fenster geändert
-window.addEventListener('storage', e => { if(e.key === 'tabklavier.songs'){ refresh(); if(nav.cur === 'liste') renderSongs(); } });
+// Songliste in einem anderen Fenster geändert (oder dort alles gelöscht)
+window.addEventListener('storage', e => {
+  if(e.key !== 'tabklavier.songs' && e.key !== null) return;
+  const msg = refresh();
+  if(msg){ setStatus(msg, true); route(); }
+  if(nav.cur === 'liste') renderSongs();
+});
+// Der offene Song wurde auf einem anderen Gerät gelöscht und ist zu: zurück zur Liste
+on('songClosed', () => route());
 // Beim Verlassen nichts verlieren
 window.addEventListener('pagehide', () => { if(app.opened) saveNow(); });
 document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'hidden' && app.opened) saveNow(); });

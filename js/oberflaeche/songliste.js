@@ -87,6 +87,10 @@ export function renderSongs(){
     box.innerHTML = dirs.map(folderHtml).join('') + list.map(x => songHtml(x, now)).join('') + (dirs.length || list.length ? ''
       : `<div class="leer"><b>Der Ordner ist leer.</b><span class="mute">„Neuer Song“ legt hier einen Song an. Vorhandene Songs kommen über ihr Menü (⋯) → „Ordner“ hierher.</span></div>`);
   }
+  showInfo();
+}
+/* Zeile unter der Liste: wo die Songs liegen, Stand des Abgleichs */
+function showInfo(){
   const n = store.lib.songs.length;
   $('songInfo').textContent = !store.canStore ? 'Dieser Browser erlaubt hier kein Speichern: Die Songs gehen beim Schließen verloren. Vorher „Alle Songs als Datei sichern“.'
     : shared() ? `${n ? plural(n, 'Song', 'Songs') + ', g' : 'G'}emeinsamer Speicher ${shared().repo}. ${syncText()}`
@@ -191,5 +195,7 @@ export function initSongliste(){
   });
   on('screen', name => { if(name === 'liste'){ if(app.opened) saveNow(); renderSongs(); } });
   on('saved', () => { if(!$('s-liste').hidden) renderSongs(); });
-  on('synced', () => { if(!$('s-liste').hidden) renderSongs(); });
+  // Nach einem Abgleich die Liste nur neu bauen, wenn er etwas geändert hat und kein Menü offen ist: sonst ginge ein Name verloren,
+  // der gerade getippt wird
+  on('synced', changed => { if($('s-liste').hidden) return; if(changed && !menuOpen) renderSongs(); else showInfo(); });
 }

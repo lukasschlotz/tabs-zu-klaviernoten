@@ -684,8 +684,8 @@ test('Ordner löschen: Inhalt rutscht nach oben; Sicherung mit Ordnern; Suche', 
   const folders = [{ id: 'dRock', name: 'Rock', parent: '', changed: 1 }, { id: 'dSommer', name: 'Sommer', parent: 'dRock', changed: 1 }, { id: 'dAlt', name: 'Alt', parent: 'dSommer', changed: 1 }];
   const songs = [{ id: 's1', changed: 1, folder: 'dSommer', state: st('Wonderwall') }, { id: 's2', changed: 1, folder: 'dRock', state: st('Zombie') }];
   const r = A.removeFolder(folders, songs, 'dSommer', 99);
-  eq(r.folders.map(f => `${f.id}<${f.parent}@${f.changed}`), ['dRock<@1', 'dAlt<dRock@99']);
-  eq(r.songs.map(x => `${x.id}:${x.folder}@${x.changed}`), ['s1:dRock@99', 's2:dRock@1']);
+  eq(r.folders.map(f => `${f.id}<${f.parent}@${f.changed}/${f.moved || 0}`), ['dRock<@1/0', 'dAlt<dRock@1/99'], 'verschoben, nicht geändert');
+  eq(r.songs.map(x => `${x.id}:${x.folder}@${x.changed}/${x.moved || 0}`), ['s1:dRock@1/99', 's2:dRock@1/0']);
   const top = A.removeFolder(folders, songs, 'dRock', 5).songs.find(x => x.id === 's2');
   eq('folder' in top, false, 'ganz oben: kein Ordner-Feld');
   const b = JSON.parse(JSON.stringify(A.makeBackup(songs, {}, 0, folders)));
@@ -693,10 +693,23 @@ test('Ordner löschen: Inhalt rutscht nach oben; Sicherung mit Ordnern; Suche', 
   const back = A.readBackup(b);
   eq([back.folders, back.songs], [folders, songs], 'hin und zurück');
   eq(A.readBackup({ app: 'tabs-zu-klaviernoten', songs: [{ id: 's9', folder: 'dRock', state: st('X') }] }).songs[0].folder, undefined, 'alte Datei ohne Ordner');
+  const bm = A.readBackup(JSON.parse(JSON.stringify(A.makeBackup([{ id: 's1', changed: 1, moved: 5, folder: 'dRock', state: st('X') }], {}, 0, [{ id: 'dRock', name: 'Rock', parent: '', changed: 1, moved: 7 }]))));
+  eq([bm.songs[0].moved, bm.folders[0].moved], [5, 7], 'Zeit des Verschiebens bleibt in der Sicherung');
   const m = A.mergeFolders(folders, [{ id: 'dRock', name: 'Rock neu', parent: '', changed: 2 }, { id: 'dSommer', name: 'alt', parent: '', changed: 0 }, { id: 'dNeu', name: 'Neu', parent: 'dRock', changed: 3 }]);
   eq(m.map(f => f.name), ['Rock neu', 'Sommer', 'Alt', 'Neu'], 'neuere Fassung gewinnt, neue dazu');
   const mv = A.mergeSongs(songs, [Object.assign(A.withFolder(songs[1], 'dSommer'), { changed: 5 })]);
-  eq([mv.updated, mv.songs[1].folder], [1, 'dSommer'], 'verschobener Song gilt als neuere Fassung');
+  eq([mv.updated, mv.songs[1].folder], [1, 'dSommer'], 'verschobener Song gilt als neuere Fassung (ältere Datei ohne moved)');
+  // Neuere Fassung: verschoben wird mit moved, geändert mit changed; beides kommt getrennt an, wie beim gemeinsamen Speicher
+  const mv2 = A.mergeSongs(songs, [Object.assign(A.withFolder(songs[1], 'dSommer'), { moved: 5 })]);
+  eq([mv2.updated, mv2.songs[1].folder, mv2.songs[1].moved, mv2.songs[1].changed], [1, 'dSommer', 5, 1], 'nur verschoben kommt auch an');
+  const both = A.mergeSongs([{ id: 's1', changed: 1, moved: 9, folder: 'dRock', state: st('hier verschoben') }], [{ id: 's1', changed: 5, folder: 'dSommer', state: st('dort geändert') }]);
+  eq([both.updated, both.songs[0].state.s.title, both.songs[0].folder, both.songs[0].moved, both.songs[0].changed], [1, 'dort geändert', 'dRock', 9, 5], 'Inhalt aus der Datei, eigenes Verschieben bleibt');
+  const same = A.mergeSongs(songs, [Object.assign({}, songs[0], { changed: 7 })]);
+  eq([same.updated, same.kept, same.songs[0].changed], [0, 1, 1], 'gleicher Inhalt am gleichen Ort: schon vorhanden');
+  // Ordner: Sommer in der Datei nach oben verschoben (moved), Rock dort umbenannt; Rock wurde hier selbst zuletzt verschoben
+  const here = folders.map(f => f.id === 'dRock' ? Object.assign({}, f, { moved: 4 }) : f);
+  const fm = A.mergeFolders(here, [Object.assign({}, folders.find(f => f.id === 'dSommer'), { parent: '', moved: 5 }), { id: 'dRock', name: 'Rock 2', parent: 'dSommer', changed: 3 }]);
+  eq(fm.map(f => `${f.name}<${f.parent}@${f.changed}/${f.moved || 0}`), ['Rock 2<@3/4', 'Sommer<@1/5', 'Alt<dSommer@1/0'], 'Ordner: Name aus changed, Ort aus moved');
   eq(A.findSongs([...songs, { id: 's3', state: st('Café del Mar') }], 'cafe MAR').map(x => x.id), ['s3'], 'ohne Akzente, alle Wörter');
   eq(A.findSongs(songs, '  ').length, 0);
 });
@@ -1038,6 +1051,13 @@ function fakeGitHub(opt = {}) {
     if (o.headers.Authorization !== 'Bearer ' + 'x'.repeat(30)) return resp(401, {});
     const path = m[1].split('/').map(decodeURIComponent).join('/');
     if (path === '') return resp(200, { private: true, full_name: 'band/daten', default_branch: 'main' });
+    if (path === '/contents/' && o.method === 'GET') {
+      const top = new Map();
+      for (const k of files.keys()) { const [h, ...rest] = k.split('/'); top.set(h, rest.length ? 'dir' : 'file'); }
+      return top.size ? resp(200, [...top].map(([name, type]) => ({ name, type, sha: type === 'dir' ? 'tree-' + name : files.get(name).sha }))) : resp(404, {});
+    }
+    const tr = /^\/git\/trees\/tree-(.+)$/.exec(path);
+    if (tr) return resp(200, { truncated: false, tree: [...files.keys()].filter(k => k.startsWith(tr[1] + '/')).map(k => ({ path: k.slice(tr[1].length + 1), type: 'blob' })) });
     const bl = /^\/git\/blobs\/(.+)$/.exec(path);
     if (bl) { const f = [...files.values()].find(x => x.sha === bl[1]); return f ? resp(200, { content: f.b64, encoding: 'base64' }) : resp(404, {}); }
     const p = (/^\/contents\/(.+)$/.exec(path) || [])[1];
@@ -1151,6 +1171,73 @@ test('Gemeinsam: Zusammenführen, Löschmarken, Zugangs-Link', () => {
   eq(A.unpackAccess(A.packAccess('lukas/tabs-daten', 'github_pat_' + 'A1'.repeat(20))), { repo: 'lukas/tabs-daten', token: 'github_pat_' + 'A1'.repeat(20) });
   eq([A.unpackAccess('kaputt'), A.unpackAccess(A.packAccess('böse repo', 'x'.repeat(30)))], [null, null]);
   eq([...A.sharedFileNames([{ state: { t: [{ fileId: 'f1', file: 'Riff.gp5', kind: 'gp' }, { fileId: 'f2', file: 'ohne Endung', kind: 'pdf' }] } }]).values()], ['f1.gp5', 'f2.pdf']);
+});
+
+await atest('Gemeinsam: Verschieben und Ändern getrennt, Kreis, Zählen, Hochladen mit Wiederholung, viele Dateien, Bremse', async () => {
+  const st = t => ({ s: { title: t }, t: [] });
+  // B ändert offline zwei Songs; A verschiebt den einen und löscht den Ordner des anderen: Inhalt von B, Platz von A
+  const gh = fakeGitHub(), a = device(), b = device();
+  a.lib.folders = [{ id: 'dAlt', name: 'Alt', parent: '', changed: 900 }, { id: 'dNeu', name: 'Neu', parent: '', changed: 900 }];
+  a.song('s1', 'Wonderwall', 1000, { folder: 'dAlt' }); a.song('s2', 'Zombie', 1000, { folder: 'dAlt' });
+  await A.syncShared(gh.client(), a.io); await A.syncShared(gh.client(), b.io);
+  b.song('s1', 'Wonderwall (Capo 2)', 2000, { folder: 'dAlt' }); b.song('s2', 'Zombie (live)', 2000, { folder: 'dAlt' });
+  a.lib.songs = a.lib.songs.map(x => x.id === 's1' ? Object.assign(A.withFolder(x, 'dNeu'), { moved: 2500 }) : x);
+  const rm = A.removeFolder(a.lib.folders, a.lib.songs, 'dAlt', 2600); a.lib.folders = rm.folders; a.lib.songs = rm.songs; a.lib.gone.f.dAlt = 2600;
+  await A.syncShared(gh.client(), a.io);
+  let r = await A.syncShared(gh.client(), b.io);
+  await A.syncShared(gh.client(), a.io);
+  eq([b.titles(), a.titles(), b.lib.folders.map(f => f.id), r.stats], [['s1:Wonderwall (Capo 2)@dNeu', 's2:Zombie (live)'], b.titles(), ['dNeu'], { neu: 0, geaendert: 2, weg: 0 }],
+    'Änderung von B bleibt, Platz von A gilt');
+  const puts = gh.puts; await A.syncShared(gh.client(), a.io); await A.syncShared(gh.client(), b.io);
+  eq(gh.puts, puts, 'danach kein Hin und Her');
+  // Gelöscht, danach auf dem anderen Gerät nur verschoben: bleibt gelöscht
+  const m2 = A.mergeShared({ songs: [{ id: 's1', changed: 5, moved: 50, folder: 'dA', state: st('X') }], folders: [{ id: 'dA', name: 'A', parent: '', changed: 1 }], gone: { s: {}, f: {} } },
+    { songs: [], folders: [{ id: 'dA', name: 'A', parent: '', changed: 1 }], gone: { s: { s1: 10 }, f: {} } }, 60);
+  eq([m2.songs.length, m2.gone.s.s1], [0, 10], 'Verschieben holt nichts zurück');
+
+  // Kreis aus zwei Geräten: nur der Kreis wird aufgelöst, ein Unterordner darin bleibt, wo er ist
+  const cyc = A.cleanFolders([{ id: 'dAlt', name: 'Alt', parent: 'dRock', changed: 1 }, { id: 'dPop', name: 'Pop', parent: 'dRock', changed: 1 }, { id: 'dRock', name: 'Rock', parent: 'dPop', changed: 1 }]);
+  eq(cyc.map(f => f.id + '<' + f.parent), ['dAlt<dRock', 'dPop<', 'dRock<dPop'], 'Alt bleibt in Rock');
+
+  // Ändert das andere Gerät denselben Song zwischen zwei Versuchen noch einmal, zählt er einmal
+  const g2 = fakeGitHub(), x = device(), y = device();
+  x.song('s1', 'Eins', 1000); await A.syncShared(g2.client(), x.io); await A.syncShared(g2.client(), y.io);
+  x.song('s1', 'Eins (2)', 2000); await A.syncShared(g2.client(), x.io);
+  y.song('s9', 'Neu auf Y', 2100);
+  g2.beforePut = async p => { if (p === 'songs.json') { x.song('s1', 'Eins (3)', 2200); await A.syncShared(g2.client(), x.io); } };
+  r = await A.syncShared(g2.client(), y.io);
+  eq([r.stats, y.titles()], [{ neu: 0, geaendert: 1, weg: 0 }, ['s1:Eins (3)', 's9:Neu auf Y']], 'einmal gezählt');
+
+  // Datei hochladen: 409 (gleichzeitig geschrieben) → noch einmal; 422 nur recht, wenn die Datei wirklich schon da ist
+  const g3 = fakeGitHub(); let n409 = 0;
+  const no = status => ({ ok: false, status, headers: { get: () => null }, json: async () => ({}) });
+  const c3 = A.ghClient(async (u, o) => (o.method === 'PUT' && n409++ < 1) ? no(409) : g3.fetch(u, o), 'band/daten', 'x'.repeat(30));
+  await c3.putFile('dateien/f1.pdf', A.b64enc(new Uint8Array([1, 2, 3])), 'Datei');
+  eq([n409, g3.files.has('dateien/f1.pdf')], [2, true], 'nach 409 noch einmal');
+  await c3.putFile('dateien/f1.pdf', A.b64enc(new Uint8Array([1, 2, 3])), 'Datei');
+  let err = null; try { await A.ghClient(async (u, o) => o.method === 'PUT' ? no(422) : g3.fetch(u, o), 'band/daten', 'x'.repeat(30)).putFile('dateien/f2.pdf', 'AAAA', 'Datei'); } catch (e) { err = e.code; }
+  eq(err, 'conflict', '422, aber die Datei ist nicht da: Fehler');
+  // Nimmt GitHub eine Datei gar nicht an, geht der Abgleich ohne sie weiter; sie zählt nicht als hochgeladen
+  const g5 = fakeGitHub(), z = device(), pdf2 = new Uint8Array([37, 80, 68, 70, 9, 9]), fid2 = A.fileId(pdf2);
+  z.song('s1', 'Mit Datei', 1000, { t: [{ kind: 'pdf', name: 'Gitarre', file: 'Gitarre.pdf', fileId: fid2 }] }); z.files[fid2] = A.b64enc(pdf2);
+  const c5 = A.ghClient(async (u, o) => o.method === 'PUT' && u.includes('/dateien/') ? no(422) : g5.fetch(u, o), 'band/daten', 'x'.repeat(30));
+  r = await A.syncShared(c5, z.io);
+  eq([r.up, r.notUp, r.pushed, r.remoteFiles.has(fid2), g5.files.has('songs.json')], [0, 1, true, false, true], 'Song geht trotzdem hoch');
+
+  // Bremse bei vielen Dateien in kurzer Zeit (403 mit retry-after) ist kein Rechte-Problem
+  const f403 = message => async () => ({ ok: false, status: 403, headers: { get: k => k === 'retry-after' && /rate/.test(message) ? '60' : null }, json: async () => ({ message }) });
+  err = null; try { await A.ghClient(f403('You have exceeded a secondary rate limit.'), 'band/daten', 'x'.repeat(30)).putFile('dateien/f3.pdf', 'AAAA', 'Datei'); } catch (e) { err = e.code; }
+  eq(err, 'rate', 'zweite Bremse');
+  err = null; try { await A.ghClient(f403('Resource not accessible by personal access token'), 'band/daten', 'x'.repeat(30)).info(); } catch (e) { err = e.code; }
+  eq(err, 'forbidden');
+  // Verbindung bricht mitten in einer Datei ab: wie offline (später noch einmal), nicht „Datei kaputt“
+  err = null; try { await A.ghClient(async () => ({ ok: true, status: 200, arrayBuffer: async () => { throw new TypeError('Load failed'); } }), 'band/daten', 'x'.repeat(30)).getFile('dateien/f1.pdf'); } catch (e) { err = e.code; }
+  eq(err, 'offline', 'Abbruch in der Datei');
+
+  // Mehr als 1000 Dateien: über den Git-Baum alle sichtbar
+  const g4 = fakeGitHub();
+  for (let i = 0; i < 1200; i++) g4.files.set(`dateien/f${i}.pdf`, { b64: 'AAAA', sha: 'x' + i });
+  eq([(await g4.client().list('dateien')).length, await fakeGitHub().client().list('dateien')], [1200, []], 'alle Dateien; leeres Repo');
 });
 
 /* ---------- Offline-Speicher ---------- */

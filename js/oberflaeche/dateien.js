@@ -15,7 +15,9 @@ export function loadScript(u){
 
 /* ---------- PDF (exportierte Tab-PDFs) ---------- */
 async function analysePdf(pdfjsLib, buf){
-  const pdf = await pdfjsLib.getDocument({data: buf}).promise;
+  // isEvalSupported aus: PDF.js vor 4.2.67 macht sonst aus Angaben in einer Schrift der PDF Programmcode (CVE-2024-4367).
+  // Wichtig, seit PDFs auch aus dem gemeinsamen Speicher kommen.
+  const pdf = await pdfjsLib.getDocument({data: buf, isEvalSupported: false}).promise;
   const result = {staves: [], tuningLetters: null, nText: 0};   // nText: Schriftstücke im PDF (fast keine = Tabs nur als Bild)
   for(let p = 1; p <= pdf.numPages; p++){
     setStatus(`Lese PDF-Seite ${p} von ${pdf.numPages} …`);
@@ -74,17 +76,25 @@ const hasCaches = () => typeof caches !== 'undefined' && window.isSecureContext 
 const cacheUrl = id => new URL('dateien/' + id, location.href).href;
 const fileCache = {};   // Kennung → gelesene Datei, damit ein Songwechsel nicht neu rechnet
 let remoteSource = null;   // gemeinsamer Speicher: holt eine Datei, die hier fehlt
+// Gerade gespeicherte Dateien, die noch in keinem gespeicherten Song stehen (neue Spur vor dem Speichern, Sicherung beim
+// Einlesen): gcFiles lässt sie liegen. Dazu bleibt im Cache Storage alles, was jünger als KEEP_NEW ist (für andere Fenster).
+const pending = new Set(), KEEP_NEW = 10 * 60 * 1000, STORED = 'x-gespeichert';
 export function setRemoteSource(fn){ remoteSource = fn; }
 async function cacheGet(id){
   if(!hasCaches()) return null;
   try { const r = await (await caches.open(FILE_CACHE)).match(cacheUrl(id)); return r ? new Uint8Array(await r.arrayBuffer()) : null; } catch (e) { return null; }
 }
 export async function storeBytes(id, bytes){
-  if(hasCaches()) try { await (await caches.open(FILE_CACHE)).put(cacheUrl(id), new Response(bytes)); return true; } catch (e) {}
+  pending.add(id);
+  if(hasCaches()) try { await (await caches.open(FILE_CACHE)).put(cacheUrl(id), new Response(bytes, {headers: {[STORED]: String(Date.now())}})); return true; } catch (e) {}
   return bytes.length <= FILE_MAX && putFile(id, b64enc(bytes));
 }
-/* Liegt die Datei schon auf diesem Gerät? */
-export async function hasLocalFile(id){ return getFile(id) !== null || (await cacheGet(id)) !== null; }
+/* Liegt die Datei schon auf diesem Gerät? Ohne sie zu lesen */
+export async function hasLocalFile(id){
+  if(getFile(id) !== null) return true;
+  if(!hasCaches()) return false;
+  try { return !!(await (await caches.open(FILE_CACHE)).match(cacheUrl(id))); } catch (e) { return false; }
+}
 /* Datei als Base64, nur von diesem Gerät (Sicherung, Hochladen) */
 export async function fileB64(id){ const b = getFile(id); if(b) return b; const c = await cacheGet(id); return c ? b64enc(c) : null; }
 /* Datei als Bytes: von diesem Gerät, sonst aus dem gemeinsamen Speicher (und dann hier ablegen) */
@@ -107,31 +117,43 @@ export function putFile(id, b64){
   } catch (e) { return false; }
 }
 export function getFile(id){ try { return localStorage.getItem(FILE_PRE + id); } catch (e) { return null; } }
-export function keepFile(name, bytes, parsed){
+/* Neue Datei einer Spur ablegen. Liefert ihre Kennung, oder '' wenn sie nicht gespeichert werden konnte (dann gibt es einen Hinweis) */
+export async function keepFile(name, bytes, parsed){
   const id = fileId(bytes);
   fileCache[id] = parsed;
-  if(hasCaches()){ storeBytes(id, bytes); return id; }
-  if(bytes.length <= FILE_MAX && putFile(id, b64enc(bytes))) return id;
-  app.note += ` Die Datei „${name}“ ist zu groß, um sie im Browser mitzuspeichern: Nach einem Songwechsel oder Neustart bitte neu laden.`;
+  if(await storeBytes(id, bytes)) return id;
+  app.note += ` Die Datei „${name}“ ließ sich nicht im Browser speichern (zu groß oder Speicher voll): Nach einem Songwechsel oder Neustart bitte neu laden.`;
   return '';
 }
-/* Dateien löschen, die kein Song mehr braucht */
+/* Dateien löschen, die kein gespeicherter Song mehr braucht. songs ist die gerade gespeicherte Songliste. */
 export function gcFiles(songs){
+  const refs = fileRefs(songs);
+  pending.forEach(id => { if(refs.has(id)) pending.delete(id); });   // steht jetzt in einem gespeicherten Song
+  const keep = id => refs.has(id) || pending.has(id);
   try {
-    const refs = fileRefs(songs), drop = [];
-    for(let i = 0; i < localStorage.length; i++){ const k = localStorage.key(i); if(k && k.startsWith(FILE_PRE) && !refs.has(k.slice(FILE_PRE.length))) drop.push(k); }
+    const drop = [];
+    for(let i = 0; i < localStorage.length; i++){ const k = localStorage.key(i); if(k && k.startsWith(FILE_PRE) && !keep(k.slice(FILE_PRE.length))) drop.push(k); }
     drop.forEach(k => localStorage.removeItem(k));
   } catch (e) {}
-  if(hasCaches()) caches.open(FILE_CACHE).then(c => c.keys().then(keys => {
-    const refs = fileRefs(songs);
-    keys.forEach(k => { const id = decodeURIComponent(k.url.split('/').pop()); if(!refs.has(id)) c.delete(k); });
-  })).catch(() => {});
+  if(hasCaches()) caches.open(FILE_CACHE).then(async c => {
+    for(const k of await c.keys()){
+      const id = decodeURIComponent(k.url.split('/').pop());
+      if(keep(id)) continue;
+      const r = await c.match(k), t = r ? +r.headers.get(STORED) || 0 : 0;
+      if(Date.now() - t >= KEEP_NEW && !keep(id)) await c.delete(k);
+    }
+  }).catch(() => {});
 }
-/* Gespeicherte Dateien zu einer Liste von Songs, für Sicherung und Song-Datei */
+/* Dateien zu einer Liste von Songs, für Sicherung und Song-Datei: von diesem Gerät, sonst aus dem gemeinsamen Speicher.
+   Liefert {files, missing}; missing zählt Dateien, die es weder hier noch dort gibt. */
 export async function filesFor(songs){
-  const files = {};
-  for(const id of fileRefs(songs)){ const b = await fileB64(id); if(b) files[id] = b; }
-  return files;
+  const files = {}; let missing = 0;
+  for(const id of fileRefs(songs)){
+    let b = await fileB64(id);
+    if(!b){ const r = await fileBytes(id).catch(() => null); if(r) b = b64enc(r); }
+    if(b) files[id] = b; else missing++;
+  }
+  return {files, missing};
 }
 function fillTrack(t, res){
   if(t.kind === 'pdf') t.parsed = res; else t.gp = res.tracks[t.part || 0];
@@ -156,7 +178,9 @@ export async function loadFiles(){
 // Lädt man eine Datei neu, deren Spuren im Song noch fehlen, werden diese gefüllt statt neue anzulegen
 function refillTracks(kind, name, fid, res){
   const ph = app.tracks.filter(t => t.missing && t.kind === kind && t.file === name && (kind === 'pdf' || res.tracks[t.part || 0]));
-  ph.forEach(t => { fillTrack(t, res); t.fileId = fid; });
+  // Ließ sich die Datei hier nicht ablegen (fid leer), bleibt der alte Verweis: Die Kennung kommt aus dem Inhalt und zeigt
+  // auf die Kopie im gemeinsamen Speicher und auf den anderen Geräten
+  ph.forEach(t => { fillTrack(t, res); t.fileId = fid || t.fileId; });
   if(ph.length) app.note = ` „${name}“ wieder eingesetzt.` + app.note;
   return ph.length;
 }
@@ -178,13 +202,13 @@ export async function readTabFile(f, newTrack, song){
         : `${f.name}: keine Tab-Zeilen gefunden. Die Seite liest Tabs (Bundzahlen auf Saitenlinien); reine Notenzeilen ohne Tab gehen nicht.`, true);
       return null;
     }
-    const name = baseName(f.name), fid = keepFile(f.name, bytes, parsed);
+    const name = baseName(f.name), fid = await keepFile(f.name, bytes, parsed);
     if(refillTracks('pdf', f.name, fid, parsed)) return [];
     return [newTrack('pdf', {name, parsed, file: f.name, fileId: fid, role: (/bass/i.test(name) || parsed.staves[0].nStrings <= 5) ? 'lh' : 'auto'})];
   }
   const res = await parseFile('gp', bytes);
   if(!res.tracks.length){ setStatus(`${f.name}: keine Spur mit Noten gefunden.`, true); return null; }
-  const fid = keepFile(f.name, bytes, res);
+  const fid = await keepFile(f.name, bytes, res);
   if(refillTracks('gp', f.name, fid, res)) return [];
   let pick = res.tracks.findIndex(g => /guit|gtr|git/i.test(g.name)); if(pick < 0) pick = 0;
   if(res.title) song.title = res.title;

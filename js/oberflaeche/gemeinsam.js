@@ -1,13 +1,14 @@
 /* Gemeinsamer Speicher: Songs, Ordner und Dateien mit einem privaten GitHub-Repo abgleichen (Bildschirm #gemeinsam).
    Der Zugang (Repo und Zugangsschlüssel) liegt nur auf diesem Gerät (tabklavier.gemeinsam) und geht nur an api.github.com. */
-import { ghClient, syncShared, packAccess, unpackAccess, REPO_RX, TOKEN_RX, SHARED_DIR, sharedFileNames, fileRefs, whenText, songName } from '../kern/index.js';
+import { ghClient, syncShared, packAccess, unpackAccess, REPO_RX, TOKEN_RX, SHARED_DIR, sharedFileNames, fileRefs, fileId, whenText } from '../kern/index.js';
 import { $, escH, setStatus, on, emit } from './basis.js';
 import { app, render } from './zustand.js';
-import { store, saveNow, sharedLocal, applyShared, showSong } from './speicher.js';
+import { store, saveNow, sharedLocal, applyShared } from './speicher.js';
 import { fileB64, hasLocalFile, storeBytes, setRemoteSource, loadFiles } from './dateien.js';
 
 const CONF_KEY = 'tabklavier.gemeinsam';
 const sync = {conf: null, busy: false, again: false, state: 'aus', err: '', remoteFiles: null, pending: null, timer: null, loading: false};
+const failed = new Set();   // Dateien, die nicht da sind, nicht zur Kennung passen oder sich nicht ablegen ließen: in dieser Sitzung nicht jedes Mal neu laden
 
 function readConf(){
   try {
@@ -15,8 +16,20 @@ function readConf(){
     return d && REPO_RX.test(d.repo) && TOKEN_RX.test(d.token) ? {repo: d.repo, token: d.token, last: +d.last || 0} : null;
   } catch (e) { return null; }
 }
-function writeConf(){ try { if(sync.conf) localStorage.setItem(CONF_KEY, JSON.stringify(sync.conf)); else localStorage.removeItem(CONF_KEY); } catch (e) {} }
-const client = () => ghClient((u, o) => fetch(u, o), sync.conf.repo, sync.conf.token);
+const sameConf = (a, b) => a && b ? a.repo === b.repo && a.token === b.token : !a && !b;
+/* Zugang in diesem Fenster setzen (null: getrennt) */
+function setConf(c){ sync.conf = c; store.shared = !!c; sync.remoteFiles = null; sync.err = ''; sync.state = c ? 'ok' : 'aus'; failed.clear(); }
+function saveConf(){ try { if(sync.conf) localStorage.setItem(CONF_KEY, JSON.stringify(sync.conf)); else localStorage.removeItem(CONF_KEY); return true; } catch (e) { return false; } }
+/* Gilt der Zugang dieses Fensters noch? Ein anderes Fenster (oder das Impressum) kann getrennt oder neu verbunden haben:
+   Dann gilt der gespeicherte Stand, und dieses Fenster schreibt den alten Schlüssel nie zurück. */
+function current(){
+  if(!store.canStore) return true;   // ohne localStorage gibt es nur den Zugang in diesem Fenster
+  const d = readConf();
+  if(sameConf(d, sync.conf)){ if(d && d.last > sync.conf.last) sync.conf.last = d.last; return true; }
+  setConf(d); show(); emit('synced', false);
+  return false;
+}
+const client = (c = sync.conf) => ghClient((u, o) => fetch(u, o), c.repo, c.token);
 export const shared = () => sync.conf ? {repo: sync.conf.repo, last: sync.conf.last, state: sync.state, err: sync.err} : null;
 
 /* Kurztext für die Songliste */
@@ -30,34 +43,42 @@ export function syncText(){
 
 /* ---------- Abgleich ---------- */
 export async function syncNow(manual){
-  if(!sync.conf) return;
-  if(sync.busy){ sync.again = true; return; }
+  if(!sync.conf || !current()) return;
+  if(sync.busy){ sync.again = manual || sync.again === 'manual' ? 'manual' : 'auto'; return; }
+  // Der Abgleich gehört zu diesem Zugang: Wird inzwischen getrennt oder neu verbunden (auch in einem anderen Fenster oder
+  // über das Impressum), schreibt er nichts mehr
+  const conf = sync.conf, live = () => { if(!current() || sync.conf !== conf) throw Object.assign(new Error('getrennt'), {code: 'stopped'}); };
   sync.busy = true; sync.state = 'busy'; show();
-  if(app.opened) saveNow();
-  const cur = store.lib.cur, before = JSON.stringify((store.lib.songs.find(x => x.id === cur) || {}).state);
+  let changed = false, gone = '';
   try {
-    const r = await syncShared(client(), {local: sharedLocal, save: applyShared, fileB64, now: () => Date.now()});
-    sync.remoteFiles = r.remoteFiles; sync.conf.last = Date.now(); sync.state = 'ok'; sync.err = ''; writeConf();
-    if(r.toLocal){
-      const now = store.lib.songs.find(x => x.id === cur);
-      if(app.opened && now && JSON.stringify(now.state) !== before){
-        showSong(now.state, `„${songName(now.state)}“ wurde auf einem anderen Gerät geändert und ist jetzt auf dem neuen Stand.`);
-        emit('title');
-      }
-    }
-    if(manual){
+    const r = await syncShared(client(conf), {
+      local: () => { live(); return sharedLocal(); },
+      save: m => {
+        live(); changed = true;
+        const g = applyShared(m);   // schließt den offenen Song, wenn ihn ein anderes Gerät gelöscht hat
+        if(g){ gone = g; setStatus(`„${g}“ wurde auf einem anderen Gerät gelöscht.`, true); emit('songClosed'); }
+      },
+      fileB64: id => { live(); return fileB64(id); },
+      now: () => Date.now()});
+    if(sync.conf !== conf) return;
+    sync.remoteFiles = r.remoteFiles; sync.state = 'ok'; sync.err = '';
+    conf.last = Date.now(); if(current()) saveConf();
+    const notUp = r.notUp ? ` ${r.notUp} ${r.notUp === 1 ? 'Datei nahm' : 'Dateien nahm'} GitHub nicht an (zu groß?).` : '';
+    if(manual && !gone){
       const s = r.stats, parts = [s.neu && `${s.neu} neu`, s.geaendert && `${s.geaendert} geändert`, s.weg && `${s.weg} gelöscht`].filter(Boolean);
       const files = r.up ? ` ${r.up} ${r.up === 1 ? 'Datei' : 'Dateien'} hochgeladen.` : '';
-      setStatus(parts.length ? `Abgeglichen: ${parts.join(', ')}.${files}` : r.pushed ? `Abgeglichen: Deine Änderungen sind im gemeinsamen Speicher.${files}` : `Abgeglichen: Alles ist auf dem neuesten Stand.${files}`);
+      setStatus((parts.length ? `Abgeglichen: ${parts.join(', ')}.${files}` : r.pushed ? `Abgeglichen: Deine Änderungen sind im gemeinsamen Speicher.${files}` : `Abgeglichen: Alles ist auf dem neuesten Stand.${files}`) + notUp, !!notUp);
     }
     fetchFiles();
   } catch (e) {
+    if(sync.conf !== conf) return;
     const was = sync.err;
     sync.state = e.code === 'offline' ? 'offline' : 'fehler'; sync.err = e.message || String(e);
     if(manual || (sync.state === 'fehler' && was !== sync.err)) setStatus(sync.err, true);
   } finally {
-    sync.busy = false; show(); emit('synced');
-    if(sync.again){ sync.again = false; setTimeout(() => syncNow(), 300); }
+    sync.busy = false; show(); emit('synced', changed);
+    const again = sync.again; sync.again = false;
+    if(again) setTimeout(() => syncNow(again === 'manual'), 300);
   }
 }
 // Nach Änderungen kurz warten, damit mehrere Schritte in einen Abgleich gehen
@@ -66,14 +87,19 @@ function soon(){ if(!sync.conf) return; clearTimeout(sync.timer); sync.timer = s
 /* Dateien der Songs, die hier noch fehlen, im Hintergrund holen: dann gehen die Noten auch ohne Internet */
 async function fetchFiles(){
   if(sync.loading || !sync.conf || !sync.remoteFiles) return;
+  const conf = sync.conf, files = sync.remoteFiles, gh = client(conf);
   sync.loading = true;
   try {
     for(const id of fileRefs(store.lib.songs)){
-      const name = sync.remoteFiles.get(id);
-      if(!name || await hasLocalFile(id)) continue;
-      const bytes = await client().getFile(SHARED_DIR + '/' + name);
-      if(!bytes) continue;
-      await storeBytes(id, bytes);
+      if(sync.conf !== conf) break;
+      const name = files.get(id);
+      if(!name || failed.has(id) || await hasLocalFile(id)) continue;
+      let bytes;
+      try { bytes = await gh.getFile(SHARED_DIR + '/' + name); }
+      catch (e) { if(['offline', 'auth', 'rate', 'forbidden'].includes(e.code)) break; continue; }   // ohne Netz oder kurz gestört: beim nächsten Abgleich noch einmal
+      // Nur ablegen, was zur Kennung passt (sie kommt aus dem Inhalt), und nicht immer wieder holen, was nicht passt
+      if(sync.conf !== conf) break;
+      if(!bytes || fileId(bytes) !== id || !(await storeBytes(id, bytes))){ failed.add(id); continue; }
       // Der offene Song wartet auf genau diese Datei
       if(app.opened && app.tracks.some(t => t.missing && t.fileId === id)) loadFiles().then(ch => { if(ch){ emit('tracks'); render(); } });
     }
@@ -90,7 +116,8 @@ async function connect(repo, token){
   try {
     const info = await ghClient((u, o) => fetch(u, o), repo, token).info();
     if(!info.private) return fail(`„${repo}“ ist öffentlich: Dann könnte jeder eure Songs und PDFs sehen. Bitte ein privates Repo nehmen.`);
-    sync.conf = {repo: info.full_name || repo, token, last: 0}; sync.pending = null; writeConf();
+    setConf({repo: info.full_name || repo, token, last: 0}); sync.pending = null;
+    if(!saveConf() && store.canStore){ setConf(null); show(); return fail('Der Speicher des Browsers ist voll, der Zugang lässt sich nicht ablegen. Bitte zuerst alte Songs löschen.'); }
     $('gmRepo').value = ''; $('gmToken').value = '';
     show();
     await syncNow(true);
@@ -99,7 +126,7 @@ async function connect(repo, token){
 }
 function fail(msg){ setStatus(msg, true); return false; }
 function disconnect(){
-  sync.conf = null; sync.state = 'aus'; sync.err = ''; sync.remoteFiles = null; writeConf(); show(); emit('synced');
+  setConf(null); saveConf(); show(); emit('synced', false);
   setStatus('Getrennt. Die Songs bleiben auf diesem Gerät, der gemeinsame Speicher bei GitHub bleibt, wie er ist.');
 }
 function accessLink(){ return location.origin + location.pathname + '#verbinden=' + packAccess(sync.conf.repo, sync.conf.token); }
@@ -144,12 +171,15 @@ function show(){
 }
 
 export function initGemeinsam(){
-  sync.conf = readConf();
+  setConf(readConf());
   setRemoteSource(async id => {
-    if(!sync.conf) return null;
+    if(!sync.conf || !current()) return null;
     const name = (sync.remoteFiles && sync.remoteFiles.get(id)) || sharedFileNames(store.lib.songs).get(id);
     return name ? client().getFile(SHARED_DIR + '/' + name) : null;
   });
+  // Getrennt oder neu verbunden in einem anderen Fenster, oder alles gelöscht im Impressum: diesen Stand übernehmen
+  window.addEventListener('storage', e => { if(e.key === CONF_KEY || e.key === null) current(); });
+  window.addEventListener('pageshow', e => { if(e.persisted) current(); });
   $('gmGo').addEventListener('click', () => connect($('gmRepo').value, $('gmToken').value));
   $('gmToken').addEventListener('keydown', e => { if(e.key === 'Enter'){ e.preventDefault(); $('gmGo').click(); } });
   $('gmJa').addEventListener('click', () => { const p = sync.pending; if(p) connect(p.repo, p.token); });

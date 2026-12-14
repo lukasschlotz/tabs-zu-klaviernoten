@@ -7,16 +7,53 @@ import { gcFiles, storeBytes, filesFor, loadFiles } from './dateien.js';
 
 const SONGS_KEY = 'tabklavier.songs', OLD_KEY = 'tabklavier.v1';
 const NEW_SONG_RESET = ['time', 'rhythm', 'key', 'transpose', 'cpb'];   // gehören zum Song; alles andere übernimmt ein neuer Song
-export const store = {lib: null, canStore: true};
-let saveT = null;
+// shared: Ein gemeinsamer Speicher ist verbunden (gemeinsam.js). Nur dann gibt es Löschmarken: Was ein Gerät vorher für sich
+// gelöscht hat, soll beim Verbinden nicht die Songs der anderen löschen.
+export const store = {lib: null, canStore: true, shared: false};
+// shown: der offene Song, so wie er gezeigt oder zuletzt gespeichert wurde (als Text).
+// seen: Die Songliste lag schon im Speicher. Fehlt sie danach, hat ein anderes Fenster (Impressum) alles gelöscht.
+let saveT = null, shown = '', seen = false;
 
 export function newSongId(){ return 's' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
-function readStore(){ try { return readLib(localStorage.getItem(SONGS_KEY)); } catch (e) { return null; } }
-function writeStore(){ try { localStorage.setItem(SONGS_KEY, JSON.stringify(store.lib)); return true; } catch (e) { return false; } }
+function readStore(){ try { const raw = localStorage.getItem(SONGS_KEY); if(raw !== null) seen = true; return readLib(raw); } catch (e) { return null; } }
+function writeStore(){ try { localStorage.setItem(SONGS_KEY, JSON.stringify(store.lib)); seen = true; return true; } catch (e) { return false; } }
+const WIPED = 'Alle gespeicherten Songs wurden in einem anderen Fenster gelöscht.';
+/* Alles gelöscht: nichts aus dem Gedächtnis dieses Fensters zurückschreiben, den offenen Song schließen. true, wenn einer offen war */
+function wipe(){
+  seen = false;
+  store.lib = {v: 1, cur: null, songs: [], folders: [], dir: '', sort: store.lib.sort, gone: {s: {}, f: {}}};
+  if(!app.opened) return false;
+  app.opened = false; emit('beforeOpen');
+  return true;
+}
 // Änderungen aus anderen Fenstern nicht überschreiben
-function fresh(){ const f = readStore(); if(f){ store.lib.songs = f.songs; store.lib.folders = f.folders; store.lib.gone = f.gone; if(!f.folders.some(x => x.id === store.lib.dir)) store.lib.dir = ''; } }
-/* Songliste aus dem Speicher neu lesen (Änderung in einem anderen Fenster) */
-export function refresh(){ if(store.lib) fresh(); }
+function fresh(){
+  let raw; try { raw = localStorage.getItem(SONGS_KEY); } catch (e) { return; }
+  if(raw === null){
+    // Die Liste war da und fehlt jetzt: In einem anderen Fenster wurde alles gelöscht, das Ereignis dazu kommt erst noch
+    if(seen && wipe()){ setStatus(WIPED, true); emit('songClosed'); }
+    return;
+  }
+  seen = true;
+  const f = readLib(raw);
+  if(f){ store.lib.songs = f.songs; store.lib.folders = f.folders; store.lib.gone = f.gone; if(!f.folders.some(x => x.id === store.lib.dir)) store.lib.dir = ''; }
+}
+/* Songliste aus dem Speicher neu lesen (Änderung in einem anderen Fenster). Hat das andere Fenster den offenen Song gelöscht
+   (oder über das Impressum alles), ist er danach geschlossen; dann kommt ein Satz dazu zurück, sonst ''. */
+export function refresh(){
+  if(!store.lib || !store.canStore) return '';
+  let raw = null; try { raw = localStorage.getItem(SONGS_KEY); } catch (e) { return ''; }
+  if(raw === null) return seen && wipe() ? WIPED : '';
+  // Den offenen Song über seine Kennung suchen: saveNow oder ein Abgleich kann die Liste schon vor diesem Ereignis gelesen haben
+  const id = app.opened ? store.lib.cur : null, open = id && curSong();
+  fresh();
+  if(id && !curSong() && store.lib.gone.s[id]){
+    const name = songName(open ? open.state : getState());
+    closeSong(); return `„${name}“ wurde in einem anderen Fenster gelöscht.`;
+  }
+  return '';
+}
+function closeSong(){ store.lib.cur = null; app.opened = false; writeStore(); emit('beforeOpen'); }
 export const songs = () => store.lib ? store.lib.songs : [];
 export const curSong = () => store.lib && store.lib.songs.find(x => x.id === store.lib.cur);
 const isBlank = st => !(st.s.title || '').trim() && !st.t.length;
@@ -28,15 +65,21 @@ export function saveNow(){
   // zuletzt bearbeiteten Song (store.lib.cur) nicht überschreiben
   if(!store.lib || !store.lib.cur || !app.opened) return;
   fresh();
-  const st = normState(getState()), i = store.lib.songs.findIndex(x => x.id === store.lib.cur);
-  if(i < 0 && isBlank(st)) return;   // ein neuer, noch leerer Song kommt erst in die Liste, wenn etwas drin ist
-  if(i >= 0 && JSON.stringify(store.lib.songs[i].state) === JSON.stringify(st)) return;
-  // Der Ordner bleibt; ein neuer Song kommt in den Ordner, der beim Anlegen offen war
-  const folder = i >= 0 ? store.lib.songs[i].folder : store.lib.folders.some(f => f.id === app.newFolder) ? app.newFolder : '';
-  const entry = withFolder({id: store.lib.cur, changed: Date.now(), state: st}, folder);
+  if(!app.opened) return;   // gerade in einem anderen Fenster alles gelöscht
+  const st = normState(getState()), text = JSON.stringify(st), i = store.lib.songs.findIndex(x => x.id === store.lib.cur);
+  // Ein neuer, noch leerer Song kommt erst in die Liste, wenn etwas drin ist; ein anderswo gelöschter nicht wieder
+  if(i < 0 && (isBlank(st) || store.lib.gone.s[store.lib.cur])) return;
+  // Nur echte Änderungen: Was beim Zeigen nur anders aussieht (Voreinstellung statt leerem Feld, ältere Fassung), zählt nicht.
+  // Sonst würde bloßes Ansehen eine Änderung vom anderen Gerät überschreiben.
+  if(i >= 0 && (JSON.stringify(store.lib.songs[i].state) === text || text === shown)) return;
+  // Ordner und Zeit des letzten Verschiebens bleiben; ein neuer Song kommt in den Ordner, der beim Anlegen offen war
+  const old = i >= 0 ? store.lib.songs[i] : null;
+  const folder = old ? old.folder : store.lib.folders.some(f => f.id === app.newFolder) ? app.newFolder : '';
+  const entry = withFolder(Object.assign({id: store.lib.cur, changed: Date.now()}, old && old.moved ? {moved: old.moved} : {}, {state: st}), folder);
   if(i < 0) store.lib.songs.push(entry); else store.lib.songs[i] = entry;
-  if(writeStore()) gcFiles(store.lib.songs);
-  else if(store.canStore){ gcFiles(store.lib.songs); if(!writeStore()) setStatus('Der Speicher des Browsers ist voll. Bitte alte Songs löschen oder mit „Alle Songs als Datei sichern“ wegsichern.', true); }
+  // Erst nach dem Speichern als gezeigt merken: Ist der Speicher voll, versucht es der nächste Aufruf noch einmal
+  if(writeStore()){ shown = text; gcFiles(store.lib.songs); }
+  else if(store.canStore){ gcFiles(store.lib.songs); if(writeStore()) shown = text; else setStatus('Der Speicher des Browsers ist voll. Bitte alte Songs löschen oder mit „Alle Songs als Datei sichern“ wegsichern.', true); }
   emit('saved');
 }
 /* Beim Start: Songliste lesen, alten Einzelstand übernehmen. Öffnet noch keinen Song. */
@@ -56,6 +99,7 @@ function writeLib(lib){ store.lib = lib; return writeStore(); }
 export function showSong(st, msg){
   emit('beforeOpen');
   setState(st); render();
+  shown = JSON.stringify(normState(getState()));
   if(msg) setStatus(msg);
   loadFiles().then(changed => {
     if(/^(Lade|Lese) /.test(statusText())) setStatus(msg || '');   // „Lade PDF-Leser …“ nicht stehen lassen
@@ -89,13 +133,18 @@ export function deleteSong(id){
   fresh();
   const gone = store.lib.songs.find(x => x.id === id);
   store.lib.songs = store.lib.songs.filter(x => x.id !== id);
-  if(gone) store.lib.gone.s[id] = Date.now();   // Löschmarke für den gemeinsamen Speicher
+  if(gone && store.shared) store.lib.gone.s[id] = Date.now();   // Löschmarke für den gemeinsamen Speicher
   if(store.lib.cur === id){ store.lib.cur = null; app.opened = false; emit('beforeOpen'); }
   writeStore(); gcFiles(store.lib.songs); emit('saved');
   return gone ? songName(gone.state) : 'Song';
 }
 export function renameSong(id, title){
-  if(store.lib.cur === id && app.opened){ $('title').value = title; saveNow(); emit('title'); return; }
+  if(store.lib.cur === id && app.opened){
+    $('title').value = title; saveNow(); emit('title');
+    // Normalerweise ist der Name jetzt gespeichert. Zeigt dieses Fenster einen älteren Stand (in einem anderen Fenster
+    // geändert), hat saveNow nichts gespeichert: dann wie bei einem geschlossenen Song nur den Namen ändern
+    const x = curSong(); if(!x || (x.state.s.title || '') === title) return;
+  }
   fresh();
   const x = store.lib.songs.find(s => s.id === id); if(!x) return;
   x.state = Object.assign({}, x.state, {s: Object.assign({}, x.state.s, {title})}); x.changed = Date.now();
@@ -124,13 +173,13 @@ export function moveFolder(id, parent){
   fresh();
   const f = store.lib.folders.find(x => x.id === id); if(!f) return false;
   if(parent && (folderAndBelow(store.lib.folders, id).has(parent) || !store.lib.folders.some(x => x.id === parent))) return false;
-  f.parent = parent || ''; f.changed = Date.now(); writeStore(); emit('saved');
+  f.parent = parent || ''; f.moved = Date.now(); writeStore(); emit('saved');
   return true;
 }
 export function deleteFolder(id){
   fresh();
   const now = Date.now(), r = removeFolder(store.lib.folders, store.lib.songs, id, now);
-  if(r.folders.length < store.lib.folders.length) store.lib.gone.f[id] = now;
+  if(store.shared && r.folders.length < store.lib.folders.length) store.lib.gone.f[id] = now;
   store.lib.folders = r.folders; store.lib.songs = r.songs;
   if(!store.lib.folders.some(f => f.id === store.lib.dir)) store.lib.dir = '';
   writeStore(); emit('saved');
@@ -141,40 +190,55 @@ export function moveSong(id, folder){
   const i = store.lib.songs.findIndex(x => x.id === id); if(i < 0) return false;
   const to = store.lib.folders.some(f => f.id === folder) ? folder : '';
   if((store.lib.songs[i].folder || '') === to) return false;
-  store.lib.songs[i] = Object.assign(withFolder(store.lib.songs[i], to), {changed: Date.now()});
+  store.lib.songs[i] = Object.assign(withFolder(store.lib.songs[i], to), {moved: Date.now()});
   writeStore(); emit('saved');
   return true;
 }
 export const folderName = id => { const f = store.lib.folders.find(x => x.id === id); return f ? f.name : 'Alle Songs'; };
 
 /* ---------- Gemeinsamer Speicher (gemeinsam.js) ---------- */
-/* Songs, Ordner und Löschmarken frisch aus dem Speicher */
-export function sharedLocal(){ fresh(); return {songs: store.lib.songs, folders: store.lib.folders, gone: store.lib.gone}; }
-/* Zusammengeführten Stand übernehmen; läuft direkt nach sharedLocal, ohne Pause dazwischen */
+/* Songs, Ordner und Löschmarken frisch aus dem Speicher; Eingaben im offenen Song werden vorher gespeichert */
+export function sharedLocal(){ if(app.opened) saveNow(); fresh(); return {songs: store.lib.songs, folders: store.lib.folders, gone: store.lib.gone}; }
+/* Zusammengeführten Stand übernehmen; läuft direkt nach sharedLocal, ohne Pause dazwischen. Den offenen Song (den, der jetzt
+   offen ist) zeigt es neu, wenn er sich dabei geändert hat, und schließt ihn, wenn ihn ein anderes Gerät gelöscht hat.
+   Liefert dann den Namen des gelöschten Songs, sonst ''. */
 export function applyShared(m){
+  const id = app.opened ? store.lib.cur : null;
+  const was = id && store.lib.songs.find(x => x.id === id), now = id && m.songs.find(x => x.id === id);
   store.lib.songs = m.songs; store.lib.folders = m.folders; store.lib.gone = m.gone;
   if(!m.folders.some(f => f.id === store.lib.dir)) store.lib.dir = '';
+  if(was && !now){ store.lib.cur = null; app.opened = false; }
   if(!writeStore() && store.canStore) setStatus('Der Speicher des Browsers ist voll. Bitte alte Songs löschen.', true);
   gcFiles(store.lib.songs);
+  if(was && !now){ emit('beforeOpen'); return songName(was.state); }
+  if(was && JSON.stringify(was.state) !== JSON.stringify(now.state)){
+    showSong(now.state, `„${songName(now.state)}“ wurde auf einem anderen Gerät geändert und ist jetzt auf dem neuen Stand.`);
+    emit('title');
+  }
+  return '';
 }
 
 /* ---------- Sicherungsdatei und Song-Datei (dasselbe Format) ---------- */
 export async function saveAll(){
   if(app.opened) saveNow();
   if(!store.lib.songs.length){ setStatus('Noch keine Songs zum Sichern.', true); return; }
-  const data = JSON.stringify(makeBackup(store.lib.songs, await filesFor(store.lib.songs), Date.now(), store.lib.folders));
+  const f = await filesFor(store.lib.songs);
+  const data = JSON.stringify(makeBackup(store.lib.songs, f.files, Date.now(), store.lib.folders));
   const d = new Date(), p = v => String(v).padStart(2, '0');
   const r = await sendFile(`klaviernoten-songs-${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}.json`, data, 'application/json');
-  if(r !== 'aborted') setStatus(`${store.lib.songs.length} ${store.lib.songs.length === 1 ? 'Song' : 'Songs'} gesichert. Mit „Song-Datei öffnen“ lässt sich die Datei wieder einlesen, auch auf einem anderen Gerät.`);
+  if(r !== 'aborted') setStatus(`${store.lib.songs.length} ${store.lib.songs.length === 1 ? 'Song' : 'Songs'} gesichert. Mit „Song-Datei öffnen“ lässt sich die Datei wieder einlesen, auch auf einem anderen Gerät.` + missingText(f.missing), !!f.missing);
 }
+// Hinweis, wenn Dateien zu Spuren fehlen und deshalb nicht in der Datei sind
+const missingText = n => !n ? '' : ` ${n === 1 ? 'Eine PDF- oder Guitar-Pro-Datei fehlt' : `${n} PDF- oder Guitar-Pro-Dateien fehlen`} auf diesem Gerät und ${n === 1 ? 'ist' : 'sind'} nicht dabei: Die Spur${n === 1 ? '' : 'en'} dazu nach dem Einlesen neu laden.`;
 export async function sendSong(id){
   if(store.lib.cur === id && app.opened) saveNow();
   const x = store.lib.songs.find(s => s.id === id);
   if(!x){ setStatus('Der Song ist noch leer: erst eine Quelle wählen.', true); return; }
-  const data = JSON.stringify(makeBackup([x], await filesFor([x]), Date.now(), folderPath(store.lib.folders, x.folder)));   // mit dem Weg zu seinem Ordner
+  const f = await filesFor([x]);
+  const data = JSON.stringify(makeBackup([x], f.files, Date.now(), folderPath(store.lib.folders, x.folder)));   // mit dem Weg zu seinem Ordner
   const r = await sendFile(fileBaseName(songName(x.state), 'song') + '.json', data, 'application/json');
-  if(r === 'shared') setStatus('Song-Datei geteilt. Auf dem anderen Gerät in der Songliste „Song-Datei öffnen“ wählen.');
-  else if(r === 'saved') setStatus('Song-Datei gespeichert. Auf dem anderen Gerät in der Songliste „Song-Datei öffnen“ wählen.');
+  if(r === 'shared') setStatus('Song-Datei geteilt. Auf dem anderen Gerät in der Songliste „Song-Datei öffnen“ wählen.' + missingText(f.missing), !!f.missing);
+  else if(r === 'saved') setStatus('Song-Datei gespeichert. Auf dem anderen Gerät in der Songliste „Song-Datei öffnen“ wählen.' + missingText(f.missing), !!f.missing);
 }
 /* Sicherung oder Song-Datei einlesen. Liefert {msg, err, open}: open ist die Kennung, wenn es genau ein Song war. */
 export async function importBackup(f){
@@ -187,11 +251,16 @@ export async function importBackup(f){
     if(app.opened) saveNow();
     fresh();
     const cur = store.lib.songs.find(x => x.id === store.lib.cur), before = cur && JSON.stringify(cur.state);
-    const had = new Set(store.lib.songs.map(x => x.id));
-    store.lib.folders = mergeFolders(store.lib.folders, b.folders);
+    const had = new Set(store.lib.songs.map(x => x.id)), hadF = new Set(store.lib.folders.map(d => d.id)), t = Date.now();
+    // Was hier gelöscht war und aus der Datei zurückkommt, zählt als neu angelegt: Sonst löscht es der nächste Abgleich
+    // gleich wieder (die Löschmarke ist neuer als die Fassung in der Datei). Nur dann, damit eine alte Datei nicht eine
+    // neuere Fassung im gemeinsamen Speicher überschreibt.
+    const back = (x, k) => { if(!store.lib.gone[k][x.id]) return x; delete store.lib.gone[k][x.id]; return Object.assign({}, x, {changed: t}); };
+    store.lib.folders = mergeFolders(store.lib.folders, b.folders).map(d => hadF.has(d.id) ? d : back(d, 'f'));
     const m = mergeSongs(store.lib.songs, b.songs);
     // Neue Songs ohne Ordner kommen in den Ordner, der gerade offen ist
-    store.lib.songs = fixFolders(m.songs, store.lib.folders).map(x => had.has(x.id) || x.folder || !store.lib.dir ? x : withFolder(x, store.lib.dir));
+    store.lib.songs = fixFolders(m.songs, store.lib.folders).map(x => had.has(x.id) ? x : back(x, 's'))
+      .map(x => had.has(x.id) || x.folder || !store.lib.dir ? x : withFolder(x, store.lib.dir));
     if(!writeStore() && store.canStore) throw new Error('Der Speicher des Browsers ist voll.');
     gcFiles(store.lib.songs); emit('saved');
     // Der offene Song wurde durch eine neuere Fassung ersetzt: neu zeigen

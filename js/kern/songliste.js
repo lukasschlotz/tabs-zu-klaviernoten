@@ -43,7 +43,8 @@ export function cleanSongs(list){
     if(!x || typeof x.id!=='string' || !/^[\w-]{1,40}$/.test(x.id) || seen.has(x.id)) continue;
     const state=normState(x.state); if(!state) continue;
     seen.add(x.id);
-    const e={id:x.id, changed:Math.max(0, +x.changed||0)};
+    const e={id:x.id, changed:Math.max(0, +x.changed||0)}, moved=Math.max(0, +x.moved||0);
+    if(moved) e.moved=moved;
     if(typeof x.folder==='string' && FOLDER_ID.test(x.folder)) e.folder=x.folder;
     e.state=state; out.push(e);
   }
@@ -80,7 +81,7 @@ export function migrateLegacy(raw, now, id){
    Ältere Fassungen der Seite lesen sie auch: folders und folder übergehen sie. */
 export function makeBackup(songs, files, now, folders){
   return {app:BACKUP_APP, format:1, exported:new Date(now).toISOString(),
-    songs:songs.map(x=>Object.assign({id:x.id, name:songName(x.state), changed:x.changed}, x.folder ? {folder:x.folder} : {}, {state:x.state})),
+    songs:songs.map(x=>Object.assign({id:x.id, name:songName(x.state), changed:x.changed}, x.moved ? {moved:x.moved} : {}, x.folder ? {folder:x.folder} : {}, {state:x.state})),
     files:files||{}, folders:folders||[]};
 }
 export function readBackup(d){
@@ -92,20 +93,26 @@ export function readBackup(d){
   const folders=cleanFolders(d.folders);
   return {songs:fixFolders(cleanSongs(d.songs), folders), files, folders};
 }
-/* Geladene Songs einordnen: neue dazu, bei gleicher Kennung gewinnt die neuere Fassung */
+/* Von zwei Fassungen eines Eintrags: c liefert den Inhalt (neueres changed), p den Ort im Ordner (neueres moved), wie beim
+   gemeinsamen Speicher. Ältere Dateien kennen moved nicht und haben beim Verschieben changed erhöht: Ist moved gleich, gilt
+   deshalb der Ort der Fassung, deren Inhalt gewinnt. Bei Gleichstand bleibt die vorhandene Fassung (y). */
+const newer=(x, y)=>{ const c=x.changed>y.changed ? x : y, a=x.moved||0, b=y.moved||0; return {c, p:a===b ? c : a>b ? x : y}; };
+/* Geladene Songs einordnen: neue dazu, bei gleicher Kennung Inhalt und Ordner je aus der neueren Fassung */
 export function mergeSongs(songs, incoming){
   const out=songs.slice(); let added=0, updated=0, kept=0;
   for(const x of incoming){
     const i=out.findIndex(y=>y.id===x.id);
-    if(i<0){ out.push(x); added++; }
-    else if(x.changed>out[i].changed && (JSON.stringify(x.state)!==JSON.stringify(out[i].state) || (x.folder||'')!==(out[i].folder||''))){ out[i]=x; updated++; }
-    else kept++;
+    if(i<0){ out.push(x); added++; continue; }
+    const y=out[i], {c, p}=newer(x, y);
+    const z=Object.assign({id:y.id, changed:c.changed}, p.moved ? {moved:p.moved} : {}, p.folder ? {folder:p.folder} : {}, {state:c.state});
+    if(JSON.stringify(z.state)!==JSON.stringify(y.state) || (z.folder||'')!==(y.folder||'')){ out[i]=z; updated++; } else kept++;
   }
   return {songs:out, added, updated, kept};
 }
 /* ---------- Ordner ----------
-   Ein Ordner ist {id:'d…', name, parent, changed}; parent ist '' (oben) oder ein anderer Ordner. Ein Song merkt sich
-   seinen Ordner in folder (fehlt = oben). Kennung und Zeitstempel je Eintrag, damit sich Stände später abgleichen lassen. */
+   Ein Ordner ist {id:'d…', name, parent, changed, moved?}; parent ist '' (oben) oder ein anderer Ordner. Ein Song merkt sich
+   seinen Ordner in folder (fehlt = oben). Kennung und Zeitstempel je Eintrag, damit sich Stände abgleichen lassen:
+   changed ist die letzte Änderung am Inhalt (Name, Titel, Spuren), moved das letzte Verschieben (folder, parent). */
 export const FOLDER_ID=/^d[\w-]{1,40}$/;
 export function cleanFolders(list){
   const out=[], seen=new Set();
@@ -113,13 +120,15 @@ export function cleanFolders(list){
     if(!x || typeof x.id!=='string' || !FOLDER_ID.test(x.id) || seen.has(x.id)) continue;
     const name=typeof x.name==='string' ? x.name.replace(/\s+/g,' ').trim().slice(0,80) : '';
     seen.add(x.id);
-    out.push({id:x.id, name:name||'Ordner', parent:typeof x.parent==='string' ? x.parent : '', changed:Math.max(0, +x.changed||0)});
+    const f={id:x.id, name:name||'Ordner', parent:typeof x.parent==='string' ? x.parent : '', changed:Math.max(0, +x.changed||0)}, moved=Math.max(0, +x.moved||0);
+    if(moved) f.moved=moved;
+    out.push(f);
   }
   const byId=new Map(out.map(f=>[f.id,f]));
   for(const f of out) if(f.parent && !byId.has(f.parent)) f.parent='';
-  for(const f of out){   // kein Ordner darf in sich selbst liegen
+  for(const f of out){   // kein Ordner darf in sich selbst liegen; ein Kreis wird bei einem seiner eigenen Ordner aufgelöst
     const up=new Set([f.id]);
-    for(let p=f.parent; p; p=byId.get(p).parent){ if(up.has(p)){ f.parent=''; break; } up.add(p); }
+    for(let p=f.parent; p; p=byId.get(p).parent){ if(up.has(p)){ if(p===f.id) f.parent=''; break; } up.add(p); }
   }
   return out;
 }
@@ -150,16 +159,21 @@ export function folderAndBelow(folders, id){
   while(grew){ grew=false; for(const f of folders) if(ids.has(f.parent) && !ids.has(f.id)){ ids.add(f.id); grew=true; } }
   return ids;
 }
-/* Ordner löschen: Songs und Unterordner rutschen eine Ebene nach oben, nichts geht verloren */
+/* Ordner löschen: Songs und Unterordner rutschen eine Ebene nach oben, nichts geht verloren. Das zählt als Verschieben (moved),
+   nicht als Änderung: Was ein anderes Gerät inzwischen an diesen Songs geändert hat, bleibt beim Abgleich erhalten. */
 export function removeFolder(folders, songs, id, now){
   const f=folders.find(x=>x.id===id); if(!f) return {folders, songs};
-  return {folders:folders.filter(x=>x.id!==id).map(x=>x.parent===id ? Object.assign({}, x, {parent:f.parent, changed:now}) : x),
-    songs:songs.map(x=>x.folder===id ? Object.assign(withFolder(x, f.parent), {changed:now}) : x)};
+  return {folders:folders.filter(x=>x.id!==id).map(x=>x.parent===id ? Object.assign({}, x, {parent:f.parent, moved:now}) : x),
+    songs:songs.map(x=>x.folder===id ? Object.assign(withFolder(x, f.parent), {moved:now}) : x)};
 }
-/* Ordner aus einer Datei einordnen: neue dazu, bei gleicher Kennung gewinnt die neuere Fassung */
+/* Ordner aus einer Datei einordnen: neue dazu, bei gleicher Kennung Name und Ort je aus der neueren Fassung */
 export function mergeFolders(folders, incoming){
   const out=folders.slice();
-  for(const x of incoming){ const i=out.findIndex(y=>y.id===x.id); if(i<0) out.push(x); else if(x.changed>out[i].changed) out[i]=x; }
+  for(const x of incoming){
+    const i=out.findIndex(y=>y.id===x.id); if(i<0){ out.push(x); continue; }
+    const {c, p}=newer(x, out[i]);
+    out[i]=Object.assign({id:out[i].id, name:c.name, parent:p.parent, changed:c.changed}, p.moved ? {moved:p.moved} : {});
+  }
   return cleanFolders(out);
 }
 /* Suche über alle Songs: Titel enthält alle Wörter, ohne Rücksicht auf Groß/klein und Akzente */
