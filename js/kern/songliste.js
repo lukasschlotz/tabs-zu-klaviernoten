@@ -1,0 +1,111 @@
+/* Songliste und Sicherungsdatei. Reiner Rechenteil ohne DOM. */
+import { BAR_RHYTHMS } from './rhythmus.js';
+
+/* ---------- Songliste und Sicherungsdatei ---------- */
+// Ein Song ist ein Zustand {s:Einstellungen, t:Spuren}, dieselbe Form wie der frühere Einzelstand tabklavier.v1.
+export const BACKUP_APP='tabs-zu-klaviernoten';
+export const TRACK_KINDS=['text','chords','gp','pdf'];
+export const STATE_TYPES={kind:'string', name:'string', text:'string', pattern:'string', chordLen:'string', tuningSel:'string', custom:'string', role:'string',
+  file:'string', fileId:'string', capo:'number', octave:'number', offset:'number', part:'number', capoAuto:'boolean', roleTouched:'boolean', active:'boolean', example:'boolean'};
+export const STATE_SKIP=['id','parsedFor','info','warn','missing'];   // Laufzeitwerte, nie aus Speicher oder Datei übernehmen
+export const plainVal=v=>typeof v==='string' || typeof v==='boolean' || (typeof v==='number' && isFinite(v));
+/* Gespeicherten oder geladenen Zustand prüfen: nur einfache Werte, bekannte Felder mit passendem Typ. null, wenn unbrauchbar. */
+export function normState(d){
+  if(!d || typeof d!=='object' || !d.s || typeof d.s!=='object') return null;
+  const s={};
+  for(const k of Object.keys(d.s)){ const v=d.s[k]; if(typeof v==='string' || (typeof v==='number' && isFinite(v))) s[k]=String(v); }
+  const t=[];
+  for(const x of Array.isArray(d.t) ? d.t : []){
+    if(!x || typeof x!=='object' || !TRACK_KINDS.includes(x.kind)) continue;
+    const y={};
+    for(const k of Object.keys(x)){
+      const v=x[k], want=STATE_TYPES[k];
+      if(k==='rhythms'){ const r=cleanRhythms(v); if(r.length) y.rhythms=r; continue; }
+      if(want ? typeof v===want && plainVal(v) : /^[a-zA-Z]\w{0,30}$/.test(k) && !STATE_SKIP.includes(k) && plainVal(v)) y[k]=v;
+    }
+    t.push(y);
+  }
+  return {s, t};
+}
+// Rhythmus-Wahl je Takt: nur {i, sig, r} mit bekannten Werten, höchstens 2000 Einträge
+export function cleanRhythms(v){
+  if(!Array.isArray(v)) return [];
+  return v.filter(en=>en && typeof en==='object' && Number.isInteger(en.i) && en.i>=0 && en.i<100000 && BAR_RHYTHMS.some(x=>x[0]===en.r))
+    .slice(0,2000).map(en=>({i:en.i, sig: typeof en.sig==='string' && /^[0-9a-z]{0,13}$/.test(en.sig) ? en.sig : '', r:en.r}));
+}
+export function songName(state){
+  const t=state && state.s && typeof state.s.title==='string' ? state.s.title.trim() : '';
+  return t || 'Ohne Titel';
+}
+export function cleanSongs(list){
+  const out=[], seen=new Set();
+  for(const x of Array.isArray(list) ? list : []){
+    if(!x || typeof x.id!=='string' || !/^[\w-]{1,40}$/.test(x.id) || seen.has(x.id)) continue;
+    const state=normState(x.state); if(!state) continue;
+    seen.add(x.id); out.push({id:x.id, changed:Math.max(0, +x.changed||0), state});
+  }
+  return out;
+}
+/* Songliste aus dem Speicher (tabklavier.songs) lesen */
+export function readLib(raw){
+  let d=null; try{ d=JSON.parse(raw||'null'); }catch(e){ return null; }
+  if(!d || typeof d!=='object' || !Array.isArray(d.songs)) return null;
+  const songs=cleanSongs(d.songs);
+  return {v:1, cur: songs.some(x=>x.id===d.cur) ? d.cur : songs.length ? songs[0].id : null, songs};
+}
+/* Alten Einzelstand (tabklavier.v1) als ersten Song übernehmen */
+export function migrateLegacy(raw, now, id){
+  let d=null; try{ d=JSON.parse(raw||'null'); }catch(e){ return null; }
+  const state=normState(d); if(!state) return null;
+  return {v:1, cur:id, songs:[{id, changed:now, state}]};
+}
+/* Sicherungsdatei: alle Songs, dazu die gespeicherten Guitar-Pro- und PDF-Dateien (Base64) */
+export function makeBackup(songs, files, now){
+  return {app:BACKUP_APP, format:1, exported:new Date(now).toISOString(),
+    songs:songs.map(x=>({id:x.id, name:songName(x.state), changed:x.changed, state:x.state})), files:files||{}};
+}
+export function readBackup(d){
+  if(!d || d.app!==BACKUP_APP || !Array.isArray(d.songs)) throw new Error('Das ist keine Sicherung von „Tabs zu Klaviernoten“.');
+  if(+d.format>1) throw new Error('Die Sicherung stammt aus einer neueren Fassung der Seite. Bitte die Seite neu laden und noch einmal versuchen.');
+  const files={};
+  if(d.files && typeof d.files==='object')
+    for(const k of Object.keys(d.files)) if(/^f[\w-]{1,40}$/.test(k) && typeof d.files[k]==='string' && /^[A-Za-z0-9+/]*={0,2}$/.test(d.files[k])) files[k]=d.files[k];
+  return {songs:cleanSongs(d.songs), files};
+}
+/* Geladene Songs einordnen: neue dazu, bei gleicher Kennung gewinnt die neuere Fassung */
+export function mergeSongs(songs, incoming){
+  const out=songs.slice(); let added=0, updated=0, kept=0;
+  for(const x of incoming){
+    const i=out.findIndex(y=>y.id===x.id);
+    if(i<0){ out.push(x); added++; }
+    else if(x.changed>out[i].changed && JSON.stringify(x.state)!==JSON.stringify(out[i].state)){ out[i]=x; updated++; }
+    else kept++;
+  }
+  return {songs:out, added, updated, kept};
+}
+export function fileRefs(songs){
+  const r=new Set(); songs.forEach(x=>x.state.t.forEach(t=>{ if(t.fileId) r.add(t.fileId); })); return r;
+}
+/* Kennung einer Datei aus ihrem Inhalt (FNV-1a), damit gleiche Dateien nur einmal gespeichert werden */
+export function fileId(bytes){
+  let h=0x811c9dc5;
+  for(let i=0;i<bytes.length;i++){ h^=bytes[i]; h=Math.imul(h,0x01000193)>>>0; }
+  return 'f'+h.toString(36)+'-'+bytes.length.toString(36);
+}
+export function b64enc(bytes){
+  let s=''; for(let i=0;i<bytes.length;i+=0x8000) s+=String.fromCharCode.apply(null, bytes.subarray(i,i+0x8000));
+  return btoa(s);
+}
+export function b64dec(str){
+  const s=atob(str), out=new Uint8Array(s.length);
+  for(let i=0;i<s.length;i++) out[i]=s.charCodeAt(i);
+  return out;
+}
+/* „heute, 14:32“, „gestern, 9:05“ oder „03.11.2026“ */
+export function whenText(ts, now){
+  if(!ts) return '';
+  const d=new Date(ts), n=new Date(now), p=v=>String(v).padStart(2,'0');
+  const day=x=>new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const diff=Math.round((day(n)-day(d))/864e5), hm=`${d.getHours()}:${p(d.getMinutes())}`;
+  return diff===0 ? `heute, ${hm}` : diff===1 ? `gestern, ${hm}` : `${p(d.getDate())}.${p(d.getMonth()+1)}.${d.getFullYear()}`;
+}

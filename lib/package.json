@@ -1,0 +1,4 @@
+{
+  "description": "Fremde Bibliotheken in klassischer Form (UMD), nicht als ES-Module laden.",
+  "type": "commonjs"
+}

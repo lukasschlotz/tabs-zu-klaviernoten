@@ -1,5 +1,9 @@
 // Aufruf: node tests/run.js   (ohne Abhängigkeiten; Guitar-Pro-Tests nutzen lib/alphaTab.min.js)
-const A = require('./harness.js');
+import * as A from './harness.js';
+import { createRequire } from 'module';
+import { fileURLToPath } from 'url';
+const require = createRequire(import.meta.url);
+const __dirname = fileURLToPath(new URL('.', import.meta.url));
 
 let failed = 0, passed = 0;
 function test(name, fn) {
@@ -974,6 +978,19 @@ test('Probenmodus: Stufen der Notengröße', () => {
   eq(A.zoomStep(1.08, 0), 1.15);
   eq(A.zoomStep(2.3, 1), 2.3, 'oben begrenzt');
   eq(A.zoomStep(0.5, -1), 0.8, 'unten begrenzt');
+});
+
+/* ---------- Offline-Speicher ---------- */
+test('Offline: jede Datei in css/ und js/ steht in sw.js, jede Datei aus sw.js gibt es', () => {
+  const fs = require('fs'), path = require('path'), root = path.join(__dirname, '..');
+  const sw = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
+  const list = JSON.parse(sw.slice(sw.indexOf('[', sw.indexOf('const FILES')), sw.indexOf('];', sw.indexOf('const FILES')) + 1).replace(/'/g, '"'));
+  const walk = d => fs.existsSync(path.join(root, d)) ? fs.readdirSync(path.join(root, d), { withFileTypes: true })
+    .flatMap(e => e.isDirectory() ? walk(d + '/' + e.name) : [d + '/' + e.name]) : [];
+  // js/mp3/ (Worker) gehört dazu, lib/mp3/ (Modell) nicht: das hat einen eigenen Speicher
+  const need = [...walk('css'), ...walk('js')].filter(f => !f.endsWith('.DS_Store'));
+  eq(need.filter(f => !list.includes(f)), [], 'fehlen in sw.js');
+  eq(list.filter(f => f !== './' && !fs.existsSync(path.join(root, f))), [], 'stehen in sw.js, gibt es aber nicht');
 });
 
 console.log(`\n${passed} bestanden, ${failed} fehlgeschlagen`);

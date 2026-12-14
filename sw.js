@@ -1,17 +1,22 @@
 // Offline-Speicher für „Tabs zu Klaviernoten“.
 // Seiten: erst online versuchen (neue Version), sonst gespeicherte Kopie.
 // Bibliotheken, Schriften, Bilder: aus dem Speicher, im Hintergrund auffrischen.
-// Ändern sich Dateien in lib/ oder fonts/, VERSION hochzählen.
+// Ändern sich Dateien in lib/, fonts/, icons/, css/ oder js/, VERSION hochzählen. Neue Dateien in css/ und js/ hier eintragen
+// (ein Test prüft das).
 // Klavierklang (klang/): erst beim ersten Anhören geladen, dann in einem eigenen Speicher, der neue Versionen übersteht.
 // Ändern sich Dateien in klang/, KLANG hochzählen.
-const VERSION = 'tabklavier-2';
+const VERSION = 'tabklavier-3';
 const KLANG = 'tabklavier-klang-1';
 const FILES = [
   './', 'index.html', 'impressum.html', 'favicon.svg', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png',
   'fonts/archivo-latin-400-normal.woff2', 'fonts/archivo-latin-600-normal.woff2', 'fonts/archivo-latin-800-normal.woff2',
   'fonts/jetbrains-mono-latin-400-normal.woff2', 'fonts/jetbrains-mono-latin-600-normal.woff2',
-  'lib/vexflow.js', 'lib/alphaTab.min.js', 'lib/pdf.min.js', 'lib/pdf.worker.min.js'
+  'lib/vexflow.js', 'lib/alphaTab.min.js', 'lib/pdf.min.js', 'lib/pdf.worker.min.js',
+  'js/kern/akkorde.js', 'js/kern/beispiel.js', 'js/kern/guitarpro.js', 'js/kern/index.js', 'js/kern/klaviermodus.js',
+  'js/kern/midi.js', 'js/kern/musicxml.js', 'js/kern/notenwerte.js', 'js/kern/probe.js', 'js/kern/rhythmus.js',
+  'js/kern/songliste.js', 'js/kern/teilen.js', 'js/kern/texttab.js', 'js/kern/tonhoehen.js', 'js/kern/ueben.js',
+  'js/kern/wiederholungen.js', 'js/kern/zusammenfuehren.js'
 ];
 
 self.addEventListener('install', e => {

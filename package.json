@@ -1,0 +1,6 @@
+{
+  "name": "tabs-zu-klaviernoten",
+  "private": true,
+  "description": "Statische Seite ohne Build-Schritt. Diese Datei sagt Node nur, dass js/ und tests/ ES-Module sind (node tests/run.js).",
+  "type": "module"
+}
