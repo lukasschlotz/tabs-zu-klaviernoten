@@ -43,7 +43,7 @@ button:hover{border-color:var(--acc)}
 
 <h2>Datenschutz</h2>
 <div class="box">
-  <p><strong>Kurz gesagt:</strong> Keine Cookies, keine Statistik, keine Werbung. Tabs und Dateien, die du einfügst oder lädst, verlassen deinen Browser nicht, außer du teilst sie selbst per Link. Schriften, Programmbibliotheken und der Klavierklang kommen vom selben Server wie die Seite, es werden keine fremden Dienste aufgerufen.</p>
+  <p><strong>Kurz gesagt:</strong> Keine Cookies, keine Statistik, keine Werbung. Tabs, Akkorde und Dateien, die du einfügst oder lädst, verlassen deinen Browser nicht, außer du teilst sie selbst per Link oder Datei. MP3s werden nur in deinem Browser ausgewertet und nie hochgeladen. Schriften, Programmbibliotheken, das Rechenmodell für MP3s und der Klavierklang kommen vom selben Server wie die Seite, es werden keine fremden Dienste aufgerufen.</p>
 </div>
 
 <h3>Verantwortlich</h3>
@@ -53,26 +53,30 @@ button:hover{border-color:var(--acc)}
 <p>Die Seite liegt bei GitHub Pages, einem Dienst der GitHub, Inc. (USA). Beim Aufruf verarbeitet GitHub technisch notwendige Daten wie deine IP-Adresse, den Zeitpunkt, die aufgerufene Datei und die Browserkennung, um die Seite auszuliefern. Nach eigener Angabe speichert GitHub die IP-Adresse der Besucher aus Sicherheitsgründen. Dabei können Daten in die USA übertragen werden. Rechtsgrundlage ist Art. 6 Abs. 1 lit. f DSGVO: das berechtigte Interesse, die Seite sicher und zuverlässig bereitzustellen. Ich selbst erhalte von diesen Daten nichts. Näheres in der <a href="https://docs.github.com/de/site-policy/privacy-policies/github-general-privacy-statement" target="_blank" rel="noopener">Datenschutzerklärung von GitHub</a>.</p>
 
 <h3>Was in deinem Browser bleibt</h3>
-<p>Damit deine Songs beim nächsten Besuch wieder da sind, speichert die Seite sie im lokalen Speicher deines Browsers (localStorage): je Song den Titel, die eingefügten Tabs und Akkorde, die Einstellungen und den Zeitpunkt der letzten Änderung. Geladene Guitar-Pro-Dateien und Tab-PDFs bis 600 KB liegen dort als Kopie. Nichts davon wird übertragen. Die Dateien werden nur in deinem Browser gelesen, auch das Vorspielen läuft dort. Den Klavierklang lädt die Seite erst beim ersten Anhören und hält ihn dann im Browser-Speicher, damit er auch ohne Internet klingt.</p>
-<p>„Sichern als Datei“ legt eine Datei mit allen Songs auf deinem Gerät ab, sie wird nicht hochgeladen. Für den Betrieb ohne Internet hält der Browser außerdem eine Kopie der Seite, der Schriften und der Bibliotheken vor; darin stehen keine Eingaben.</p>
+<p>Damit deine Songs beim nächsten Besuch wieder da sind, speichert die Seite sie im lokalen Speicher deines Browsers (localStorage): je Song den Titel, die Akkord-Sheets, die aus MP3s erkannten Akkorde und Basstöne, die Einstellungen und den Zeitpunkt der letzten Änderung. Geladene Guitar-Pro-Dateien und Tab-PDFs bis 600 KB liegen dort als Kopie. Nichts davon wird übertragen. Die Dateien werden nur in deinem Browser gelesen, auch das Vorspielen läuft dort. Den Klavierklang lädt die Seite erst beim ersten Anhören und hält ihn dann im Browser-Speicher, damit er auch ohne Internet klingt.</p>
+<h3>MP3 auswerten</h3>
+<p>Wählst du eine MP3 (oder eine andere Audiodatei), liest dein Browser sie ein und erkennt daraus Tempo, Akkorde und Basslinie. Das Rechenmodell dafür (Basic Pitch mit TensorFlow.js, etwa 2,6 MB) lädt die Seite beim ersten Mal vom selben Server und hält es dann im Browser-Speicher. Die Aufnahme selbst wird weder hochgeladen noch gespeichert; gespeichert werden nur die erkannten Akkorde und Basstöne, wenn du daraus Spuren machst. Lädst du die Seite neu, ist die Aufnahme nicht mehr da.</p>
+<p>„Alle Songs als Datei sichern“ in der Songliste und „Teilen → Als Datei“ bei einem Song legen eine Datei auf deinem Gerät ab oder geben sie an das Teilen-Menü deines Geräts; hochgeladen wird sie nicht. Für den Betrieb ohne Internet hält der Browser außerdem eine Kopie der Seite, der Schriften und der Bibliotheken vor; darin stehen keine Eingaben.</p>
 <p>Einzelne Songs löschst du in der Songliste. Der Knopf hier löscht alle gespeicherten Songs und Dateien in diesem Browser. Dasselbe erreichst du, wenn du in den Einstellungen des Browsers die Websitedaten dieser Seite löschst.</p>
 <p><button id="clear" type="button">Alle gespeicherten Songs löschen</button><span class="ok" id="ok" role="status"></span></p>
 
 <h3>Teilen per Link</h3>
-<p>Mit „Link teilen“ packt die Seite deine Text-Tabs, Akkord-Sheets und Einstellungen komprimiert in den Teil der Adresse hinter dem Zeichen #. Diesen Teil schickt der Browser beim Aufruf nicht an GitHub oder einen anderen Server; die Seite liest ihn erst in deinem Browser aus. Ein Link wird also nirgends gespeichert, er enthält den Inhalt selbst.</p>
-<p>Weitergeben musst du den Link selbst, über das Teilen-Menü deines Geräts oder die Zwischenablage. Dann gilt, was für jede Adresse gilt: Wer den Link hat, kann den Inhalt lesen, und Messenger, Mail-Programme oder der Browserverlauf speichern ihn mit. Teile ihn deshalb nur mit Leuten, die ihn sehen sollen. Guitar-Pro-Dateien und PDFs sind nie im Link enthalten.</p>
+<p>Mit „Teilen → Als Link“ packt die Seite die Akkord-Sheets, die aus MP3s erkannten Basstöne, Text-Tabs aus älteren Songs und die Einstellungen komprimiert in den Teil der Adresse hinter dem Zeichen #. Diesen Teil schickt der Browser beim Aufruf nicht an GitHub oder einen anderen Server; die Seite liest ihn erst in deinem Browser aus. Ein Link wird also nirgends gespeichert, er enthält den Inhalt selbst.</p>
+<p>Weitergeben musst du den Link selbst, über das Teilen-Menü deines Geräts oder die Zwischenablage. Dann gilt, was für jede Adresse gilt: Wer den Link hat, kann den Inhalt lesen, und Messenger, Mail-Programme oder der Browserverlauf speichern ihn mit. Teile ihn deshalb nur mit Leuten, die ihn sehen sollen. Guitar-Pro-Dateien, PDFs und MP3s sind nie im Link enthalten.</p>
 
 <h3>Deine Rechte</h3>
 <p>Du hast das Recht auf Auskunft, Berichtigung, Löschung, Einschränkung der Verarbeitung und Widerspruch (Art. 15 bis 21 DSGVO). Außerdem kannst du dich bei einer Datenschutz-Aufsichtsbehörde beschweren, etwa beim Landesbeauftragten für den Datenschutz und die Informationsfreiheit Baden-Württemberg.</p>
 
 <h2>Ohne Gewähr</h2>
-<p>Die Umrechnung ist eine Schätzung, vor allem beim Rhythmus von Text-Tabs. Bitte die Noten gegenhören, bevor ihr sie probt. Die Seite enthält keine Songs; was du einfügst, bleibt deine Sache.</p>
+<p>Die Umrechnung ist eine Schätzung, vor allem beim Rhythmus von Tab-PDFs und Text-Tabs. Was aus einer MP3 erkannt wird, ist ein Rohentwurf mit falschen Akkorden und Tönen. Bitte die Noten gegenhören, bevor ihr sie probt. Die Seite enthält keine Songs; was du einfügst, bleibt deine Sache.</p>
 
 <h2>Verwendete Software</h2>
 <ul>
   <li><a href="https://www.vexflow.com/" target="_blank" rel="noopener">VexFlow</a> 4.2.5 für den Notensatz, <a href="lizenzen/vexflow-MIT.txt">MIT-Lizenz</a></li>
   <li><a href="https://www.alphatab.net/" target="_blank" rel="noopener">alphaTab</a> 1.9.0 zum Lesen von Guitar-Pro-Dateien, <a href="lizenzen/alphatab-MPL-2.0.txt">Mozilla Public License 2.0</a>. Unverändert übernommen; der Quelltext steht auf <a href="https://github.com/CoderLine/alphaTab" target="_blank" rel="noopener">github.com/CoderLine/alphaTab</a>.</li>
   <li><a href="https://mozilla.github.io/pdf.js/" target="_blank" rel="noopener">PDF.js</a> 3.11.174 zum Lesen von Tab-PDFs, <a href="lizenzen/pdfjs-Apache-2.0.txt">Apache License 2.0</a></li>
+  <li><a href="https://www.tensorflow.org/js" target="_blank" rel="noopener">TensorFlow.js</a> 4.22.0 zum Rechnen mit dem Modell für MP3s, <a href="lizenzen/tensorflowjs-Apache-2.0.txt">Apache License 2.0</a></li>
+  <li><a href="https://github.com/spotify/basic-pitch-ts" target="_blank" rel="noopener">Basic Pitch</a> 1.0.1 von Spotify (Modell und Umwandlung des Tonbilds in Töne) zum Erkennen von Tönen in MP3s, <a href="lizenzen/basic-pitch-Apache-2.0.txt">Apache License 2.0</a>. Ohne die MIDI-Ausgabe übernommen, sonst unverändert.</li>
   <li>Schriften Archivo und JetBrains Mono, je <a href="lizenzen/archivo-OFL-1.1.txt">SIL Open Font License 1.1</a> (<a href="lizenzen/jetbrains-mono-OFL-1.1.txt">JetBrains Mono</a>), über Fontsource</li>
   <li>Klavierklang „Salamander Grand Piano V3“ von Alexander Holm, <a href="lizenzen/salamander-piano-CC-BY-3.0.txt">Creative Commons Namensnennung 3.0 (CC BY 3.0)</a>. Auswahl von 30 Tönen und mp3-Fassung aus dem <a href="https://github.com/Tonejs/audio" target="_blank" rel="noopener">Audio-Archiv von Tone.js</a>, unverändert übernommen; die Töne dazwischen entstehen beim Abspielen durch Verstimmen.</li>
 </ul>

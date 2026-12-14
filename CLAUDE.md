@@ -4,13 +4,15 @@ Statische Seite ohne Build-Schritt und ohne Server-Teil, veröffentlicht über G
 
 ## Aufbau
 - Der reine Rechenteil liegt als ES-Module in `js/kern/` (ohne DOM, `index.js` reicht alles weiter), damit die Tests ihn ohne Browser laden können. Kein Build-Schritt: Die Seite lädt die Module direkt.
-- Spurarten: `text` (Text-Tab), `chords` (Akkord-Sheet → Begleitung), `gp` (Guitar Pro über alphaTab), `pdf` (Tab-PDF über PDF.js). `mergeTracks` führt die Spuren nach Priorität zum Klaviersatz zusammen.
+- Die Oberfläche liegt in `js/oberflaeche/` (je Bildschirm eine Datei, dazu Zustand, Speicher, Klang, Notenbild), `js/app.js` startet alles. Die Teile reden über `on`/`emit` aus `basis.js`; Navigation über die Adresse (`#liste`, `#quelle`, `#spuren`, `#noten`, `#mp3`, `#hilfe`).
+- Spurarten: `chords` (Akkord-Sheet → Begleitung), `gp` (Guitar Pro über alphaTab), `pdf` (Tab-PDF über PDF.js), `notes` (Töne als kurzer Text `n1:…`, z. B. der Bass aus einer MP3) und `text` (Text-Tab, nur noch für ältere Songs und Links; nicht mehr in der Oberfläche anbieten, aber nie kaputt machen). `mergeTracks` führt die Spuren nach Priorität zum Klaviersatz zusammen.
+- MP3: `js/mp3/worker.js` (Modul-Worker) rechnet mit Basic Pitch (`lib/mp3/`, TensorFlow.js) das Tonbild, die Auswertung (Tempo, Akkorde, Bass) steht in `js/kern/mp3.js`. Die Aufnahme wird nie gespeichert oder hochgeladen. Keine Trennmodelle ohne klare Lizenz (Demucs nie auf die Seite).
 - Zeiten in Vierteln; Notenwerte werden in 24steln einer Viertel gerechnet (Triolen).
 
 ## Regeln
 - Vor jedem Commit `node tests/run.js`. Neue Kern-Funktionen in `js/kern/` testen; was `js/kern/index.js` weiterreicht, ist in den Tests als `A.…` erreichbar. GitHub Actions führt die Tests bei jedem Push aus.
 - Keine fremden Server einbinden (Datenschutz): Bibliotheken liegen in `lib/`, Schriften in `fonts/`, Lizenzen in `lizenzen/` und auf `impressum.html`.
-- Offline-Speicher `sw.js`: bei Änderungen in `lib/`, `fonts/`, `icons/`, `css/` oder `js/` die `VERSION` hochzählen; neue Dateien in `css/` und `js/` in `FILES` eintragen (ein Test prüft das). Der Klavierklang in `klang/` wird erst beim ersten Anhören geladen und liegt in einem eigenen Speicher: bei Änderungen dort `KLANG` hochzählen.
+- Offline-Speicher `sw.js`: bei Änderungen in `lib/`, `fonts/`, `icons/`, `css/` oder `js/` die `VERSION` hochzählen; neue Dateien in `css/` und `js/` in `FILES` eintragen (ein Test prüft das). Der Klavierklang in `klang/` wird erst beim ersten Anhören geladen und liegt in einem eigenen Speicher: bei Änderungen dort `KLANG` hochzählen. Ebenso das MP3-Modell in `lib/mp3/`: eigener Speicher `MODELL`.
 - Commits mit der GitHub-noreply-Adresse aus der repo-lokalen git-Konfiguration, nie mit einer privaten Mail.
 - Veröffentlichen heißt: Push auf `main`. Nach etwa einer Minute ist https://lukasschlotz.github.io/tabs-zu-klaviernoten/ aktuell.
 

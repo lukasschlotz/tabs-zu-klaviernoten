@@ -5,8 +5,11 @@
 // (ein Test prüft das).
 // Klavierklang (klang/): erst beim ersten Anhören geladen, dann in einem eigenen Speicher, der neue Versionen übersteht.
 // Ändern sich Dateien in klang/, KLANG hochzählen.
+// MP3-Erkennung (lib/mp3/: TensorFlow.js, Basic-Pitch-Modell): ebenso erst beim ersten Auswerten, eigener Speicher MODELL.
+// Ändern sich Dateien in lib/mp3/, MODELL hochzählen.
 const VERSION = 'tabklavier-3';
 const KLANG = 'tabklavier-klang-1';
+const MODELL = 'tabklavier-modell-1';
 const FILES = [
   './', 'index.html', 'impressum.html', 'favicon.svg', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png',
@@ -16,7 +19,7 @@ const FILES = [
   'css/app.css', 'js/app.js', 'js/kern/akkorde.js', 'js/kern/beispiel.js', 'js/kern/guitarpro.js', 'js/kern/index.js',
   'js/kern/klaviermodus.js', 'js/kern/midi.js', 'js/kern/mp3.js', 'js/kern/musicxml.js', 'js/kern/notenwerte.js',
   'js/kern/pdf.js', 'js/kern/probe.js', 'js/kern/rhythmus.js', 'js/kern/songliste.js', 'js/kern/teilen.js', 'js/kern/texttab.js',
-  'js/kern/tonhoehen.js', 'js/kern/ueben.js', 'js/kern/wiederholungen.js', 'js/kern/zusammenfuehren.js',
+  'js/kern/tonhoehen.js', 'js/kern/ueben.js', 'js/kern/wiederholungen.js', 'js/kern/zusammenfuehren.js', 'js/mp3/worker.js',
   'js/oberflaeche/basis.js', 'js/oberflaeche/dateien.js', 'js/oberflaeche/einstellungen.js', 'js/oberflaeche/klang.js',
   'js/oberflaeche/mp3.js', 'js/oberflaeche/navigation.js', 'js/oberflaeche/noten.js', 'js/oberflaeche/notenbild.js',
   'js/oberflaeche/probenmodus.js', 'js/oberflaeche/quelle.js', 'js/oberflaeche/songliste.js', 'js/oberflaeche/speicher.js',
@@ -29,7 +32,7 @@ self.addEventListener('install', e => {
 
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys()
-    .then(keys => Promise.all(keys.filter(k => k.startsWith('tabklavier-') && k !== VERSION && k !== KLANG).map(k => caches.delete(k))))
+    .then(keys => Promise.all(keys.filter(k => k.startsWith('tabklavier-') && k !== VERSION && k !== KLANG && k !== MODELL).map(k => caches.delete(k))))
     .then(() => self.clients.claim()));
 });
 
@@ -43,12 +46,13 @@ function fromNetwork(req, ms) {
 self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
-  if (new URL(req.url).pathname.includes('/klang/')) {
-    e.respondWith(caches.open(KLANG).then(c => c.match(req).then(hit => hit || fetch(req).then(r => { if (r.ok) c.put(req, r.clone()); return r; }))));
+  const path = new URL(req.url).pathname, store = path.includes('/klang/') ? KLANG : path.includes('/lib/mp3/') ? MODELL : null;
+  if (store) {
+    e.respondWith(caches.open(store).then(c => c.match(req).then(hit => hit || fetch(req).then(r => { if (r.ok) c.put(req, r.clone()); return r; }))));
     return;
   }
   // Seite und eigene Programmteile (js/, css/) erst online: Sie gehören zusammen, alte und neue Module dürfen sich nicht mischen
-  const own = /\/(js|css)\//.test(new URL(req.url).pathname);
+  const own = /\/(js|css)\//.test(path);
   if (req.mode === 'navigate' || own) {
     e.respondWith(fromNetwork(req, 4000)
       .then(r => { if (r.ok) { const copy = r.clone(); caches.open(VERSION).then(c => c.put(req, copy)); } return r; })

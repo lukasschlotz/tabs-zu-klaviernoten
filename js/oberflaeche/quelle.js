@@ -6,8 +6,9 @@ import { save, saveNow, newSong, importBackup, openSong } from './speicher.js';
 import { readTabFile, baseName, extOf, GP_EXT } from './dateien.js';
 import { go, nav, updateKopf } from './navigation.js';
 import { renderSongs } from './songliste.js';
+import { hasMp3 } from './mp3.js';
 
-const AUDIO_EXT = ['mp3', 'm4a', 'aac', 'wav', 'ogg', 'oga', 'flac', 'opus', 'webm'];
+const AUDIO_EXT = ['mp3', 'm4a', 'aac', 'wav', 'aif', 'aiff', 'ogg', 'oga', 'flac', 'opus', 'webm'];
 const TEXT_EXT = ['txt', 'tab', 'crd', 'pro', 'chopro', 'text'];
 
 function quelleInfo(){
@@ -78,14 +79,14 @@ export function initQuelle(){
     const k = b.dataset.src;
     if(k === 'pdf') $('filePdf').click();
     else if(k === 'gp') $('fileGp').click();
-    else if(k === 'mp3') go('mp3');
+    else if(k === 'mp3'){ if(hasMp3()) go('mp3'); else $('fileMp3').click(); }
     else {
       const open = $('chordBox').hidden;
       $('chordBox').hidden = !open; b.setAttribute('aria-expanded', String(open));
       if(open){ $('chordText').focus(); $('chordBox').scrollIntoView({block: 'nearest'}); }
     }
   }));
-  ['filePdf', 'fileGp'].forEach(id => $(id).addEventListener('change', e => { const fs = [...e.target.files]; e.target.value = ''; addFiles(fs); }));
+  ['filePdf', 'fileGp', 'fileMp3'].forEach(id => $(id).addEventListener('change', e => { const fs = [...e.target.files]; e.target.value = ''; addFiles(fs); }));
   $('chordOk').addEventListener('click', () => {
     const text = $('chordText').value;
     if(!text.trim()){ $('chordText').focus(); return; }

@@ -1030,6 +1030,9 @@ test('MP3: Akkorde je Takt, halbes oder doppeltes Tempo nach der Akkordlänge, T
   eq(a.key.name, 'C-Dur');
   a = run(190, 4, ['C', 'G', 'Am', 'F']);
   eq([Math.round(a.bpm), a.tempoAlt.map(Math.round)], [190, [95, 190]], 'erst halb geschätzt, die Akkordlänge wählt das Doppelte');
+  const late = fakeSong(96, 4, ['Am', 'F', 'C', 'G'], { lead: 2, start: 0.7 });
+  if (Math.abs(A.firstSound(late.d.frames) - (0.7 + 5)) > 0.03) throw new Error('erster Klang bei ' + A.firstSound(late.d.frames));
+  eq(A.firstSound([new Float32Array(88), new Float32Array(88)]), 0, 'Stille');
   a = run(96, 4, ['Am', 'F', 'C', 'G'], { lead: 2, start: 0.7 });
   eq([Math.round(a.bpm), a.tempoAlt.map(Math.round)], [96, [96, 192]], 'nicht verdoppelt');
   eq([a.beats[a.phase] > 5.6 && a.beats[a.phase] < 5.8, a.sheet.text.split('\n')[0]], [true, '| C | G | Am | F |'], 'erster Takt beim ersten Ton');
@@ -1053,17 +1056,20 @@ test('MP3: Basslinie aufs Raster, einstimmig, Oktavsprünge geglättet', () => {
   const beats = [0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5];
   const raw = [
     { t: 0.52, d: 0.45, m: 40, a: 0.6 }, { t: 0.53, d: 0.4, m: 52, a: 0.5 },   // gleichzeitig: der tiefere, kräftigere bleibt
-    { t: 1.03, d: 0.2, m: 40, a: 0.6 }, { t: 1.55, d: 0.4, m: 55, a: 0.7 },    // 55 springt eine Oktave weg und zurück
+    { t: 1.03, d: 0.2, m: 40, a: 0.6 }, { t: 1.55, d: 0.4, m: 52, a: 0.7 },    // 52 springt eine Oktave weg und zurück
     { t: 2.02, d: 0.42, m: 43, a: 0.6 }, { t: 2.5, d: 0.04, m: 45, a: 0.9 },   // zu kurz
     { t: 3.0, d: 0.4, m: 80, a: 0.9 }, { t: 3.03, d: 0.9, m: 45, a: 0.1 }];    // zu hoch, zu leise
   const o = Object.assign({}, A.BASS, { beats, first: 1, grid: 4 });
   const clean = A.cleanNotes(raw, o);
-  eq(clean.map(n => n.m), [40, 40, 55, 43]);
+  eq(clean.map(n => n.m), [40, 40, 52, 43]);
   const g = A.notesOnGrid(clean, o);
-  eq(g.map(n => `${n.on}:${n.dur}:${n.midi}`), ['0:1:40', '1:1:40', '2:1:55', '3:0.75:43'], 'auf Schlag 2 beginnt Takt 1; kleine Lücken geschlossen');
-  eq(A.smoothOctaves(g, 28, 60).map(n => n.midi), [40, 40, 43, 43], 'einzelner Oktavsprung zurück');
+  eq(g.map(n => `${n.on}:${n.dur}:${n.midi}`), ['0:1:40', '1:1:40', '2:1:52', '3:0.75:43'], 'auf Schlag 2 beginnt Takt 1; kleine Lücken geschlossen');
+  eq(A.smoothOctaves(g, 28, 60).map(n => n.midi), [40, 40, 40, 43], 'einzelner Oktavsprung zurück');
   eq(A.smoothOctaves([40, 52, 52, 52].map((m, i) => ({ on: i, dur: 1, midi: m })), 28, 60).map(n => n.midi), [40, 52, 52, 52], 'Lauf in neuer Lage bleibt');
   eq(A.smoothOctaves([30, 30, 42, 30].map((m, i) => ({ on: i, dur: 1, midi: m })), 31, 60).map(n => n.midi), [30, 30, 42, 30], 'nicht unter den Tonumfang');
+  eq(A.cleanNotes([{ t: 1, d: 0.5, m: 43, a: 0.55 }, { t: 1.01, d: 0.5, m: 31, a: 0.5 }], o).map(n => n.m), [31], 'im Bass zählt der tiefere Ton mehr');
+  eq(A.cleanNotes([{ t: 1, d: 0.45, m: 45, a: 0.6 }, { t: 1.15, d: 0.16, m: 29, a: 0.36 }], o).map(n => `${n.m}/${n.d}`), ['45/0.45'], 'schwacher Nachhall (Bassdrum) fällt weg');
+  eq(A.cleanNotes([{ t: 1, d: 0.45, m: 45, a: 0.6 }, { t: 1.25, d: 0.4, m: 43, a: 0.6 }], o).map(n => `${n.m}/${num(n.d)}`), ['45/0.25', '43/0.4'], 'neuer Einsatz beendet den Ton davor');
   const s = fakeSong(120, 4, ['C', 'G']), a = A.analyseSong(s.d, { bpb: 4 }), b = A.bassLine(s.notes, a);
   eq([b.length, b.slice(0, 5).map(n => `${n.on}:${n.midi}`)], [64, ['0:36', '1:36', '2:36', '3:36', '4:43']], 'ganzer Weg');
 });

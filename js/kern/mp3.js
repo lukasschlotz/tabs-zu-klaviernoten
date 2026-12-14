@@ -244,7 +244,20 @@ export function downbeatPhase(beats, feats, bpb){
   return {phase: best, scores: Array.from(sc)};
 }
 export function atBeats(env, fps, beats){ return beats.map(b => { const f = Math.round(b * fps); let m = 0; for(let k = f - 3; k <= f + 3; k++) if(env[k] > m) m = env[k]; return m; }); }
-// Erster deutlicher Ton im Song (für den ersten Takt)
+// Erster deutlicher Klang im Tonbild: eine Taste (E1 bis C7) mindestens 0,1 s lang über der Schwelle
+export function firstSound(frames, o){
+  o = o || {};
+  const thr = o.thr || 0.5, need = o.frames || 9, lo = KEY(28), hi = KEY(96), run = new Uint16Array(88);
+  for(let f = 0; f < frames.length; f++){
+    const row = frames[f];
+    for(let p = lo; p < hi; p++){
+      run[p] = row[p] > thr ? run[p] + 1 : 0;
+      if(run[p] >= need) return Math.max(0, bpFrameTime(f - need + 1));
+    }
+  }
+  return 0;
+}
+// Erster deutlicher Ton einer Tonliste (für den ersten Takt)
 export function firstNote(notes){
   let t = Infinity;
   for(const n of notes || []) if(n.a >= 0.3 && n.d >= 0.1 && n.t < t) t = n.t;
@@ -311,17 +324,22 @@ export const NOTE_LAG = 0.025;
 export const defaultGrid = bpm => bpm > 140 ? 2 : 4;
 // Begleitmuster der Akkord-Spur: bei schnellen Stücken Viertel (klingt wie Achtel im halben Tempo), sonst Achtel
 export const defaultPattern = bpm => bpm > 140 ? 'beats' : 'eighths';
-export const BASS = {lo: 28, hi: 60, mono: 'low', minDur: 0.08, minAmp: 0.25, legato: 0.5};
-/* notes: [{t, d, m, a}] in Sekunden (Basic Pitch). Tonumfang, Mindestdauer und -lautstärke; mono: bei Überschneidung gewinnt der kräftigere Ton */
+// Bass aus dem ganzen Song (ohne Trennung): bis E3, darüber liegen meist Akkordtöne
+export const BASS = {lo: 28, hi: 52, mono: 'low', minDur: 0.08, minAmp: 0.25, legato: 0.5};
+/* notes: [{t, d, m, a}] in Sekunden (Basic Pitch). Tonumfang, Mindestdauer und -lautstärke; mono: einstimmig ('low' oder 'top') */
 export function cleanNotes(notes, o){
   let ns = notes.filter(n => n.m >= (o.lo || 0) && n.m <= (o.hi || 127) && n.d >= (o.minDur || 0) && n.a >= (o.minAmp || 0)).map(n => Object.assign({}, n));
   if(o.mono){
-    ns = ns.sort((a, b) => (b.a * Math.min(b.d, 1)) - (a.a * Math.min(a.d, 1)) || (o.mono === 'low' ? a.m - b.m : b.m - a.m));
+    // Bei Überschneidung gewinnt der kräftigere Ton (Lautstärke mal Dauer); im Bass zählen tiefe Töne etwas mehr,
+    // weil Basic Pitch oft den Oberton mit erwischt. Ein deutlich schwächerer Ton (z. B. der Nachhall einer Bassdrum) fällt weg;
+    // ein ähnlich starker späterer Einsatz beendet den vorigen Ton.
+    const power = n => n.a * Math.min(n.d, 1) * (o.mono === 'low' ? 1 + Math.max(0, 64 - n.m) / 64 : 1);
+    ns = ns.sort((a, b) => power(b) - power(a) || (o.mono === 'low' ? a.m - b.m : b.m - a.m));
     const kept = [];
     for(const n of ns){
-      const clash = kept.find(k => n.t < k.t + k.d - 0.03 && k.t < n.t + n.d - 0.03);
-      if(!clash) kept.push(n);
-      else if(Math.abs(n.t - clash.t) > 0.06 && n.t > clash.t){ clash.d = Math.max(0.05, n.t - clash.t); kept.push(n); }
+      const clash = kept.filter(k => n.t < k.t + k.d - 0.03 && k.t < n.t + n.d - 0.03);
+      if(!clash.length){ kept.push(n); continue; }
+      if(clash.every(k => n.t - k.t > 0.06 && power(n) >= 0.5 * power(k))){ clash.forEach(k => { k.d = Math.max(0.05, n.t - k.t); }); kept.push(n); }
     }
     ns = kept;
   }

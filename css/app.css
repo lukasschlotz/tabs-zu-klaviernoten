@@ -235,6 +235,16 @@ label.feld>input,label.feld>select,label.feld>textarea{color:var(--ink)}
 .stem-t{flex:1 1 260px;display:flex;flex-direction:column}
 .stem-t b{font-size:18px}
 .vorschlag{font-size:12px;font-weight:800;color:var(--acc-ink);background:var(--acc);border-radius:999px;padding:1px 8px;margin-left:6px}
+.mp3-tempo{display:flex;flex-wrap:wrap;align-items:center;gap:14px 24px}
+.mp3-bpm{display:flex;flex-direction:column;min-width:150px}
+.mp3-bpm .opt-t{font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--mute)}
+.mp3-bpm b{font-size:30px;line-height:1.1;font-weight:800}
+button.mp3-tap{border:1.5px solid var(--acc);min-width:150px;font-weight:800;font-size:18px}
+.mp3-hear,.mp3-wide{flex-basis:100%}
+.mp3-sheet{margin:8px 0 0;font:14px/1.5 var(--mono);color:#d8d6cf;white-space:pre-wrap;overflow-wrap:anywhere}
+.mp3-ok{font-weight:700}
+#mp3Main>.btn.back{align-self:flex-start}
+#mp3Main>.lead{flex:none}
 
 /* Meldungen */
 .meldung{position:fixed;z-index:60;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);width:max-content;max-width:min(94vw,640px);
