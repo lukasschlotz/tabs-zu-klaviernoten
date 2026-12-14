@@ -16,7 +16,7 @@ export function loadScript(u){
 /* ---------- PDF (exportierte Tab-PDFs) ---------- */
 async function analysePdf(pdfjsLib, buf){
   const pdf = await pdfjsLib.getDocument({data: buf}).promise;
-  const result = {staves: [], tuningLetters: null};
+  const result = {staves: [], tuningLetters: null, nText: 0};   // nText: Schriftstücke im PDF (fast keine = Tabs nur als Bild)
   for(let p = 1; p <= pdf.numPages; p++){
     setStatus(`Lese PDF-Seite ${p} von ${pdf.numPages} …`);
     const page = await pdf.getPage(p);
@@ -35,6 +35,7 @@ async function analysePdf(pdfjsLib, buf){
       const w = (it.width || 0) * scale || fs * 0.6 * it.str.length;
       return {str: it.str, x: tx[4], yb: tx[5], fs, w};
     });
+    result.nText += texts.length;
     if(!result.tuningLetters){
       for(const t of texts){
         const m = /(tuning|stimmung)\s*:?\s*(.*)$/i.exec(t.str);
@@ -169,7 +170,14 @@ export async function readTabFile(f, newTrack, song){
   const ext = extOf(f.name), bytes = new Uint8Array(await f.arrayBuffer());
   if(ext === 'pdf'){
     const parsed = await parseFile('pdf', bytes);
-    if(!parsed.staves.length){ setStatus(`${f.name}: keine Tab-Zeilen gefunden. Eingescannte PDFs (Bilder) lassen sich nicht lesen.`, true); return null; }
+    if(!parsed.staves.length){
+      // Fast keine Schrift im PDF: Die Tabs sind Bilder. So wird es, wenn man die Tab-Seite im Browser über den Druckdialog
+      // als PDF sichert (etwa Safari „Als PDF sichern“); eingescannte Blätter genauso. Lesbar sind PDFs mit Bundzahlen als Schrift.
+      setStatus(parsed.nText < 12
+        ? `${f.name}: In dieser PDF sind die Tabs nur Bilder, keine Schrift. Die kann die Seite nicht lesen. Das passiert, wenn der Browser die Tab-Seite selbst als PDF sichert (im Druckdialog „Als PDF sichern“). Nimm die PDF, die Ultimate Guitar selbst erzeugt, oder die Guitar-Pro-Datei.`
+        : `${f.name}: keine Tab-Zeilen gefunden. Die Seite liest Tabs (Bundzahlen auf Saitenlinien); reine Notenzeilen ohne Tab gehen nicht.`, true);
+      return null;
+    }
     const name = baseName(f.name), fid = keepFile(f.name, bytes, parsed);
     if(refillTracks('pdf', f.name, fid, parsed)) return [];
     return [newTrack('pdf', {name, parsed, file: f.name, fileId: fid, role: (/bass/i.test(name) || parsed.staves[0].nStrings <= 5) ? 'lh' : 'auto'})];
