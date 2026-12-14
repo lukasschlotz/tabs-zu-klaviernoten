@@ -1,16 +1,13 @@
-/* Web Worker (Modul): MP3 → Tonbild (Basic Pitch über TensorFlow.js) → Töne, Tempo, Akkorde, Basslinie.
+/* Web Worker (Modul): MP3 → Tonbild (Basic Pitch über TensorFlow.js) → Tempo, Akkorde, Basslinie.
    Die Seite schickt den Song als Mono-Signal mit 22,05 kHz. Alles bleibt auf dem Gerät; die Daten bleiben hier,
    damit ein anderes Tempo oder eine andere Taktart schnell neu gerechnet ist.
    Nachrichten an den Worker: {type:'run', audio, backend?}, {type:'regrid', bpm?, bpb, phase?}, {type:'clear'}
    Antworten: {type:'progress', stage, p}, {type:'result', a, bass, ms}, {type:'error', msg} */
 import * as tf from '../../lib/mp3/tf.fesm.min.js';
-import { outputToNotesPoly, noteFramesToTime } from '../../lib/mp3/noten.js';
-import { BP_SR, BP_HOP, onsetEnv, normEnv, analyseSong, bassLine, firstSound } from '../kern/mp3.js';
+import { BP_SR, BP_HOP, onsetEnv, normEnv, analyseSong, bassFromMap, firstSound } from '../kern/mp3.js';
 
 // Fenster und Überlappung wie @spotify/basic-pitch (inference.js)
 const N_SAMPLES = BP_SR * 2 - BP_HOP, OVERLAP = 30 * BP_HOP, HOP_SIZE = N_SAMPLES - OVERLAP, HALF = 15;
-// Töne für die Basslinie: nur die tiefe Lage (bis etwa G4), mindestens 8 Frames (knapp 0,1 s)
-const BASS_OPT = {onset: 0.5, frame: 0.3, minLen: 8, minF: 30, maxF: 400};
 let model = null, backend = '', data = null;
 const progress = (stage, p) => self.postMessage({type: 'progress', stage, p});
 
@@ -46,7 +43,7 @@ async function toneMap(x){
 }
 function result(o, t0){
   const d = data, a = analyseSong({frames: d.frames, env: d.env, fps: d.fps, firstNote: d.first}, o);
-  const bass = bassLine(d.notes, a);
+  const bass = bassFromMap(d.frames, d.onsets, a);
   self.postMessage({type: 'result', a, bass, backend, ms: Math.round(performance.now() - t0)});
 }
 
@@ -64,15 +61,10 @@ self.onmessage = async e => {
       await load(m.backend);
       const x = m.audio;
       const {frames, onsets} = await toneMap(x);
-      progress('notes', 0);
-      const o = BASS_OPT;
-      const notes = noteFramesToTime(outputToNotesPoly(frames.map(r => Array.from(r)), onsets.map(r => Array.from(r)),
-        o.onset, o.frame, o.minLen, true, o.maxF, o.minF, true, 11))
-        .map(n => ({t: n.startTimeSeconds, d: n.durationSeconds, m: n.pitchMidi, a: n.amplitude}));
       progress('analyse', 0);
       // Einsatzkurven für Tempo und Taktanfang: alle Frequenzen und die tiefe Lage (Bass, Bassdrum)
       const env = onsetEnv(x, BP_SR, {n: 1024, hop: 220, bands: [[0, BP_SR / 2], [30, 150]]});
-      data = {frames, notes, env: env.env.map(c => normEnv(c, env.fps)), fps: env.fps, first: firstSound(frames)};
+      data = {frames, onsets, env: env.env.map(c => normEnv(c, env.fps)), fps: env.fps, first: firstSound(frames)};
       result({bpb: m.bpb}, t0);
     }
   } catch (err) {

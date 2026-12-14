@@ -31,7 +31,7 @@ function feinHtml(t){
   if(tab) h += `<label class="feld">Stimmung${sel('tuningSel', TUNINGS.map(([v, l]) => [v, v === 'auto' ? (t.kind === 'pdf' ? 'Aus dem PDF (sonst Standard)' : 'Aus dem Text (sonst Standard)') : l]), t.tuningSel)}</label>
     <label class="feld">Capo (Bund)<input type="number" data-f="capo" min="0" max="12" inputmode="numeric" value="${capoNow}"></label>`;
   if(tab && t.tuningSel === 'custom') h += `<label class="feld voll">Eigene Stimmung, tiefste Saite zuerst<input type="text" data-f="custom" value="${escH(t.custom)}" placeholder="z. B. D2 A2 D3 G3 B3 E4" autocomplete="off"></label>`;
-  if(t.kind === 'notes') h += `<p class="mute small voll">Die Erkennung greift beim Bass oft eine Oktave daneben. Mit „Vorhören“ prüfen und die Oktave hier anpassen; einzelne Ausreißer sind schon geglättet.</p>`;
+  if(t.kind === 'notes') h += `<p class="mute small voll">Die Basstöne aus einer MP3 liegen alle in einer Lage (A1 bis G♯2). Mit „Vorhören“ prüfen; „Oktave“ verschiebt die ganze Spur.</p>`;
   if(t.kind === 'chords') h += `<label class="feld voll">Akkord-Sheet<textarea data-f="text" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off" placeholder="z. B.&#10;[Strophe]&#10;Am          F&#10;Liedtext …&#10;| Am | F | C G |">${escH(t.text)}</textarea></label>`;
   if(t.kind === 'text') h += `<label class="feld voll">Tab-Text<textarea data-f="text" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off">${escH(t.text)}</textarea></label>`;
   h += `<div class="voll row"><button type="button" class="danger" data-a="del">Spur entfernen</button></div>`;

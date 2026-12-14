@@ -317,15 +317,13 @@ export function analyseSong(d, o){
     chords: chords.map(c => chordName(c, key.flats))};
 }
 
-/* ---------- Basslinie: Töne aufs Raster, einstimmig, Oktavsprünge glätten ---------- */
+/* ---------- Töne aufs Raster (für herausgelesene Töne, etwa die Melodie in Stufe 2) und Basslinie aus dem Tonbild ---------- */
 // Basic Pitch setzt Toneinsätze im Mittel gut 20 ms nach dem Schlag (gemessen an Schlagzeug und Bass): so viel früher einordnen
 export const NOTE_LAG = 0.025;
 // Raster: bei schnellen Stücken Achtel, sonst Sechzehntel
 export const defaultGrid = bpm => bpm > 140 ? 2 : 4;
 // Begleitmuster der Akkord-Spur: bei schnellen Stücken Viertel (klingt wie Achtel im halben Tempo), sonst Achtel
 export const defaultPattern = bpm => bpm > 140 ? 'beats' : 'eighths';
-// Bass aus dem ganzen Song (ohne Trennung): bis E3, darüber liegen meist Akkordtöne
-export const BASS = {lo: 28, hi: 52, mono: 'low', minDur: 0.08, minAmp: 0.25, legato: 0.5};
 /* notes: [{t, d, m, a}] in Sekunden (Basic Pitch). Tonumfang, Mindestdauer und -lautstärke; mono: einstimmig ('low' oder 'top') */
 export function cleanNotes(notes, o){
   let ns = notes.filter(n => n.m >= (o.lo || 0) && n.m <= (o.hi || 127) && n.d >= (o.minDur || 0) && n.a >= (o.minAmp || 0)).map(n => Object.assign({}, n));
@@ -389,9 +387,57 @@ export function smoothOctaves(notes, lo, hi){
   }
   return out;
 }
-export function bassLine(notes, a, grid){
-  const o = Object.assign({}, BASS, {beats: a.beats, first: a.phase, grid: grid || defaultGrid(a.bpm)});
-  return smoothOctaves(notesOnGrid(cleanNotes(notes, o), o), BASS.lo, BASS.hi);
+/* Basslinie direkt aus dem Tonbild. Ohne Spurtrennung besser als herausgelesene Töne: Liegende und wiederholte Basstöne
+   bekommen dort oft keinen Einsatz, und die Oktave wechselt ständig. Je Rasterschritt (Achtel, unter 140 BPM Sechzehntel) die stärkste Tonklasse in der tiefen Lage
+   (E1 bis E3, die oberste Oktave zählt halb, dort liegen auch Gitarrentöne), mit etwas Vorzug für den Grundton des Akkords.
+   Alle Töne kommen in eine feste Lage (fold, A1 bis G♯2): Die Oktave erkennt das Modell zu unsicher.
+   Gleiche Töne hintereinander werden ein Ton, außer das Modell meldet einen Einsatz; spätestens nach maxLen Schlägen
+   wird neu angeschlagen. Kurze Lücken (legato, in Schlägen) schließt der Ton davor.
+   frames/onsets: Zeilen × 88 Tasten (Basic Pitch), a: analyseSong. Ergebnis: [{on, dur, midi}] in Vierteln ab dem ersten Takt. */
+export function bassFromMap(frames, onsets, a, o){
+  o = Object.assign({grid: defaultGrid(a.bpm), lo: 28, hi: 52, floor: 0.2, min: 0.06, rootBonus: 1.3, hiWeight: 0.5, onset: 0.6, lag: NOTE_LAG,
+    legato: 1, fold: [33, 44], maxLen: a.bpb === 3 ? 3 : 2}, o);
+  const {beats, phase} = a, g = o.grid, lo = KEY(o.lo), hi = KEY(o.hi);
+  const rootOf = name => { if(!name || name === 'N.C.') return -1; const r = name.replace(/m$/, ''); const i = NAMES_S.indexOf(r); return i >= 0 ? i : NAMES_F.indexOf(r); };
+  const steps = [];
+  for(let s = 0; ; s++){
+    const bi = phase + Math.floor(s / g), frac = (s % g) / g;
+    if(bi + 1 >= beats.length) break;
+    // Das Tonbild hinkt dem Raster um lag hinterher (wie in notesOnGrid)
+    const P = beats[bi + 1] - beats[bi], t0 = beats[bi] + frac * P + o.lag, t1 = t0 + P / g;
+    const f0 = Math.max(0, bpTimeFrame(t0)), f1 = Math.min(frames.length, Math.max(f0 + 1, bpTimeFrame(t1)));
+    const v = new Float64Array(88), pc = new Float64Array(12);
+    for(let f = f0; f < f1; f++) for(let k = lo; k <= hi; k++) v[k] += frames[f][k];
+    for(let k = lo; k <= hi; k++){ v[k] = Math.max(0, v[k] / Math.max(1, f1 - f0) - o.floor); pc[(k + 21) % 12] += v[k] * (k + 21 >= 48 ? o.hiWeight : 1); }
+    const root = rootOf(a.chords && a.chords[bi]);
+    if(root >= 0) pc[root] *= o.rootBonus;
+    let p = 0; for(let i = 1; i < 12; i++) if(pc[i] > pc[p]) p = i;
+    if(pc[p] < o.min){ steps.push(null); continue; }
+    let m = -1, mx = 0;
+    if(o.fold) m = o.fold[0] + ((p - o.fold[0]) % 12 + 12) % 12;
+    else {
+      for(let k = lo; k <= hi; k++) if((k + 21) % 12 === p && v[k] > mx) mx = v[k];
+      for(let k = lo; k <= hi; k++) if((k + 21) % 12 === p && v[k] >= 0.4 * mx){ m = k + 21; break; }
+    }
+    // Neuer Anschlag: ein Gipfel der Einsatzkurve dieser Tonklasse, der näher an diesem Schritt liegt als an den Nachbarn
+    let hit = false;
+    if(onsets){
+      const u = f => { let x = 0; if(f >= 0 && f < onsets.length) for(let k = lo; k <= hi; k++) if((k + 21) % 12 === p && onsets[f][k] > x) x = onsets[f][k]; return x; };
+      const h = P / g / 2;
+      for(let f = Math.max(0, bpTimeFrame(t0 - h)), fz = bpTimeFrame(t0 + h); f < fz && !hit; f++){ const x = u(f); hit = x >= o.onset && x >= u(f - 1) && x > u(f + 1); }
+    }
+    steps.push({m, hit});
+  }
+  const out = [];
+  let cur = null;
+  steps.forEach((st, s) => {
+    const on = s / g;
+    if(!st){ cur = null; return; }
+    if(cur && cur.midi === st.m && !st.hit && on + 1 / g - cur.on <= o.maxLen + EPS){ cur.dur += 1 / g; return; }
+    cur = {on, dur: 1 / g, midi: st.m}; out.push(cur);
+  });
+  if(o.legato) out.forEach((n, i) => { const nx = out[i + 1]; if(nx && nx.on - (n.on + n.dur) <= o.legato + EPS) n.dur = nx.on - n.on; });
+  return o.fold ? out : smoothOctaves(out, o.lo, o.hi);
 }
 
 /* ---------- Töne einer Spur „notes“ als kurzer Text ----------

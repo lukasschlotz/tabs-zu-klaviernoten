@@ -1052,14 +1052,14 @@ test('MP3: Akkord-Sheet aus Akkorden je Schlag', () => {
   eq(A.chordSheet([], 0, 4), { text: '', bars: [], lead: 0 });
 });
 
-test('MP3: Basslinie aufs Raster, einstimmig, Oktavsprünge geglättet', () => {
+test('MP3: Töne aufs Raster, einstimmig, Oktavsprünge geglättet (für herausgelesene Töne)', () => {
   const beats = [0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5];
   const raw = [
     { t: 0.52, d: 0.45, m: 40, a: 0.6 }, { t: 0.53, d: 0.4, m: 52, a: 0.5 },   // gleichzeitig: der tiefere, kräftigere bleibt
     { t: 1.03, d: 0.2, m: 40, a: 0.6 }, { t: 1.55, d: 0.4, m: 52, a: 0.7 },    // 52 springt eine Oktave weg und zurück
     { t: 2.02, d: 0.42, m: 43, a: 0.6 }, { t: 2.5, d: 0.04, m: 45, a: 0.9 },   // zu kurz
     { t: 3.0, d: 0.4, m: 80, a: 0.9 }, { t: 3.03, d: 0.9, m: 45, a: 0.1 }];    // zu hoch, zu leise
-  const o = Object.assign({}, A.BASS, { beats, first: 1, grid: 4 });
+  const o = { lo: 28, hi: 52, mono: 'low', minDur: 0.08, minAmp: 0.25, legato: 0.5, beats, first: 1, grid: 4 };
   const clean = A.cleanNotes(raw, o);
   eq(clean.map(n => n.m), [40, 40, 52, 43]);
   const g = A.notesOnGrid(clean, o);
@@ -1070,8 +1070,26 @@ test('MP3: Basslinie aufs Raster, einstimmig, Oktavsprünge geglättet', () => {
   eq(A.cleanNotes([{ t: 1, d: 0.5, m: 43, a: 0.55 }, { t: 1.01, d: 0.5, m: 31, a: 0.5 }], o).map(n => n.m), [31], 'im Bass zählt der tiefere Ton mehr');
   eq(A.cleanNotes([{ t: 1, d: 0.45, m: 45, a: 0.6 }, { t: 1.15, d: 0.16, m: 29, a: 0.36 }], o).map(n => `${n.m}/${n.d}`), ['45/0.45'], 'schwacher Nachhall (Bassdrum) fällt weg');
   eq(A.cleanNotes([{ t: 1, d: 0.45, m: 45, a: 0.6 }, { t: 1.25, d: 0.4, m: 43, a: 0.6 }], o).map(n => `${n.m}/${num(n.d)}`), ['45/0.25', '43/0.4'], 'neuer Einsatz beendet den Ton davor');
-  const s = fakeSong(120, 4, ['C', 'G']), a = A.analyseSong(s.d, { bpb: 4 }), b = A.bassLine(s.notes, a);
-  eq([b.length, b.slice(0, 5).map(n => `${n.on}:${n.midi}`)], [64, ['0:36', '1:36', '2:36', '3:36', '4:43']], 'ganzer Weg');
+});
+
+test('MP3: Basslinie aus dem Tonbild, feste Lage, Einsätze', () => {
+  const s = fakeSong(120, 4, ['C', 'G', 'Am', 'F']), a = A.analyseSong(s.d, { bpb: 4 }), b = A.bassFromMap(s.d.frames, null, a);
+  eq(b.slice(0, 8).map(n => `${n.on}:${n.dur}:${n.midi}`), ['0:2:36', '2:2:36', '4:2:43', '6:2:43', '8:2:33', '10:2:33', '12:2:41', '14:2:41'],
+    'liegender Ton alle zwei Schläge neu, A1 bis G#2');
+  eq(b.length, 32, 'ganzer Song, danach nichts');
+  // Kleines Tonbild von Hand, Schläge zu 0,5 s: E2 (40), dann E3 (52), ein Schlag Pause, ab Schlag 4 A1 mit neuem Einsatz auf 4+
+  const beats = [0, 0.5, 1, 1.5, 2, 2.5], fr = A.bpTimeFrame(2.5), frames = [], onsets = [];
+  for (let f = 0; f < fr; f++) {
+    const t = A.bpFrameTime(f), row = new Float32Array(88), on = new Float32Array(88);
+    if (t < 0.5) row[40 - 21] = 0.8; else if (t < 1) row[52 - 21] = 0.9; else if (t >= 1.5) row[33 - 21] = 0.7;
+    if (t >= 1.75 && t < 1.8) on[33 - 21] = 0.9;
+    frames.push(row); onsets.push(on);
+  }
+  const m = A.bassFromMap(frames, onsets, { beats, phase: 0, bpb: 4, chords: [] }, { maxLen: 4, lag: 0 });
+  eq(m.map(n => `${n.on}:${n.dur}:${n.midi}`), ['0:3:40', '3:0.5:33', '3.5:1.5:33'],
+    'Oktave zählt nicht; Lücke geschlossen; neuer Einsatz schlägt neu an');
+  eq(A.bassFromMap(frames, onsets, { beats, phase: 0, bpb: 4, chords: [] }, { maxLen: 4, lag: 0, legato: 0 }).map(n => `${n.on}:${n.dur}`),
+    ['0:2', '3:0.5', '3.5:1.5'], 'ohne Legato bleibt die Pause');
 });
 
 test('MP3: Töne packen und entpacken, Takte mit Bindung', () => {

@@ -103,7 +103,7 @@ function make(kind){
   const t = kind === 'chords'
     ? newTrack('chords', Object.assign({name: 'Akkorde (aus MP3)', role: 'auto', roleTouched: true, draft: true}, chordProps()))
     : newTrack('notes', Object.assign({name: 'Bass (aus MP3)', role: 'lh', roleTouched: true, draft: true,
-        hint: 'Aus der Aufnahme erkannt: Oktaven und einzelne Töne prüfen.'}, bassProps()));
+        hint: 'Aus der Aufnahme erkannt: Töne prüfen. Alle liegen in einer Lage (A1 bis G♯2).'}, bassProps()));
   app.tracks.push(t); S.made[kind] = t.id;
   if(!$('title').value.trim()) $('title').value = baseName(S.file.name).replace(/\s*\[[\w-]{6,}\]\s*/g, ' ').trim();   // ohne Video-Kennung wie [8jmlWcItwxc]
   if(kind === 'chords') S.chordRole = t.role;
@@ -178,7 +178,7 @@ function tap(){
 }
 
 /* ---------- Anzeige ---------- */
-const STEPS = [['load', 'Rechenmodell laden'], ['model', 'Töne erkennen'], ['analyse', 'Tempo und Akkorde']];
+const STEPS = [['load', 'Rechenmodell laden'], ['model', 'Töne erkennen'], ['analyse', 'Tempo, Akkorde, Bass']];
 function stepIdx(){ return S.stage === 'read' || S.stage === 'load' ? 0 : S.stage === 'model' ? 1 : 2; }
 function busyHtml(){
   return `<div class="steps3" id="mp3Steps"></div>
@@ -191,11 +191,11 @@ function showBusy(){
   const st = $('mp3Steps'); if(!st) return;
   const k = stepIdx();
   st.innerHTML = STEPS.map(([, l], i) => `<span class="${i < k ? 'ok' : i === k ? 'cur' : ''}"><b>${i < k ? '✓' : i + 1}</b>${l}</span>`).join('');
-  const pct = S.stage === 'model' ? S.p : S.stage === 'notes' || S.stage === 'analyse' ? 1 : 0;
+  const pct = S.stage === 'model' ? S.p : S.stage === 'analyse' ? 1 : 0;
   $('mp3Bar').style.width = Math.round(pct * 100) + '%';
   const el = (performance.now() - S.t0) / 1000;
   let txt = S.stage === 'read' ? 'MP3 wird gelesen …' : S.stage === 'load' ? 'Rechenmodell wird geladen (etwa 2,6 MB, nur beim ersten Mal) …'
-    : S.stage === 'model' ? `Töne erkennen: ${Math.round(S.p * 100)} %` : S.stage === 'notes' ? 'Basslinie heraussuchen …' : 'Tempo, Takt und Akkorde …';
+    : S.stage === 'model' ? `Töne erkennen: ${Math.round(S.p * 100)} %` : 'Tempo, Takt, Akkorde und Bass …';
   if(S.stage === 'model' && S.p > 0.08){ const rest = Math.max(1, Math.round(el / S.p * (1 - S.p))); txt += ` · noch etwa ${rest} s`; }
   $('mp3Prog').textContent = txt;
 }
@@ -232,12 +232,12 @@ function resultHtml(){
   const a = S.a, names = new Set(a.sheet.bars.join(' ').split(' ').filter(Boolean));
   const pre = a.sheet.text.split('\n').slice(0, 3).join('\n');
   const n = Object.keys(S.made).length;
-  return `<div class="draft-box"><strong class="warn">Rohentwurf:</strong> Aus einer Aufnahme erkannte Akkorde und Töne sind nie ganz richtig. Rechne mit falschen Akkorden, Oktavsprüngen im Bass und schiefem Rhythmus und prüfe mit dem Ohr. Das Akkord-Sheet lässt sich in Schritt 2 unter „Feinheiten“ korrigieren.</div>
+  return `<div class="draft-box"><strong class="warn">Rohentwurf:</strong> Aus einer Aufnahme erkannte Akkorde und Töne sind nie ganz richtig. Rechne mit falschen Akkorden und Basstönen und schiefem Rhythmus und prüfe mit dem Ohr. Das Akkord-Sheet lässt sich in Schritt 2 unter „Feinheiten“ korrigieren.</div>
     ${tempoHtml()}
     <section class="stack-s" aria-label="Was daraus werden kann">
       ${rowHtml('chords', 'Akkorde (ganzer Song)', `Begleitung für beide Hände · ${a.sheet.bars.length} Takte · ${names.size} verschiedene Akkorde`,
         pre ? `<pre class="mp3-sheet">${escH(pre)}${a.sheet.text.split('\n').length > 3 ? '\n…' : ''}</pre>` : '')}
-      ${rowHtml('bass', 'Bass', `Basslinie für die linke Hand · ${S.bass.length} Töne · Oktaven prüfen`)}
+      ${rowHtml('bass', 'Bass', `Basslinie für die linke Hand · ${S.bass.length} Töne, alle in einer Lage (A1 bis G♯2)`)}
       <div class="stem later"><div class="stem-t"><b>Gesangsmelodie</b><span class="mute small">Kommt später: Dafür muss die Seite die Stimme erst vom Rest der Aufnahme trennen.</span></div></div>
     </section>
     <div class="weiter between"><button type="button" class="big" data-a="pick">Andere MP3</button>
