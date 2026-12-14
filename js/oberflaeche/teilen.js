@@ -5,7 +5,7 @@ import { app, getState } from './zustand.js';
 import { store, openSong, addSong } from './speicher.js';
 
 const SHARE_WARN = 8000, SHARE_MAX = 60000;
-const LINK_KINDS = ['text', 'chords', 'notes'];   // PDF- und Guitar-Pro-Dateien passen nicht in einen Link
+const LINK_KINDS = ['text', 'chords'];   // PDF- und Guitar-Pro-Dateien passen nicht in einen Link
 // Im Claude-Rahmen oder als Datei geöffnet zeigt der Link auf die öffentliche Seite
 function shareBase(){ return !framed && /^https?:$/.test(location.protocol) ? location.origin + location.pathname : PUBLIC_URL; }
 async function deflateNative(bytes){
@@ -31,7 +31,7 @@ on('saved', () => { shareLink().catch(() => {}); });
 export function linkInfo(){
   const n = app.tracks.filter(t => LINK_KINDS.includes(t.kind)).length, files = app.tracks.length - n;
   if(!n) return {ok: false, text: 'Guitar-Pro-Dateien und PDFs passen nicht in einen Link. Nimm „Als Datei“.'};
-  return {ok: true, text: files ? `Für die Band-Gruppe. Akkorde, MP3- und Text-Spuren kommen mit, PDF- und Guitar-Pro-Spuren (${files}) nicht: dafür „Als Datei“.`
+  return {ok: true, text: files ? `Für die Band-Gruppe. Akkorde und Text-Spuren kommen mit, PDF- und Guitar-Pro-Spuren (${files}) nicht: dafür „Als Datei“.`
     : 'Für die Band-Gruppe. Der Song steckt im Link selbst, nichts wird hochgeladen.'};
 }
 function sendLink(url){

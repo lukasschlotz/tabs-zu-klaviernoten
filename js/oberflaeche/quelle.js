@@ -1,4 +1,4 @@
-/* Bildschirm Schritt 1: Titel und Quelle (Tab-PDF, Guitar Pro, MP3, Akkord-Sheet); Dateien auch per Ziehen */
+/* Bildschirm Schritt 1: Titel und Quelle (Tab-PDF, Guitar Pro, Akkord-Sheet); Dateien auch per Ziehen */
 import { parseChordSheet, parseTextTab } from '../kern/index.js';
 import { $, setStatus, on, emit } from './basis.js';
 import { app, newTrack, render, KIND_NAME } from './zustand.js';
@@ -6,14 +6,12 @@ import { save, saveNow, newSong, importBackup, openSong } from './speicher.js';
 import { readTabFile, baseName, extOf, GP_EXT } from './dateien.js';
 import { go, nav, updateKopf } from './navigation.js';
 import { renderSongs } from './songliste.js';
-import { hasMp3 } from './mp3.js';
 
-const AUDIO_EXT = ['mp3', 'm4a', 'aac', 'wav', 'aif', 'aiff', 'ogg', 'oga', 'flac', 'opus', 'webm'];
 const TEXT_EXT = ['txt', 'tab', 'crd', 'pro', 'chopro', 'text'];
 
 function quelleInfo(){
   const n = app.tracks.length;
-  const kinds = [...new Set(app.tracks.map(t => t.draft ? 'MP3' : KIND_NAME[t.kind]))];
+  const kinds = [...new Set(app.tracks.map(t => KIND_NAME[t.kind]))];
   $('quelleInfo').textContent = n ? `${n} ${n === 1 ? 'Spur' : 'Spuren'} aus ${kinds.join(', ')}` : 'Noch keine Quelle gewählt';
   $('toSpuren').disabled = !n;
 }
@@ -38,7 +36,7 @@ function addText(text, name, fromFile){
   setStatus('Keine Akkorde erkannt. Akkordnamen sollten in eigenen Zeilen stehen, z. B. „Am   F   C   G“ oder „| Am | F | C G |“.', true);
   return false;
 }
-/* Dateien übernehmen (Auswahl, Ziehen). Auf der Songliste legt eine Tab- oder MP3-Datei einen neuen Song an. */
+/* Dateien übernehmen (Auswahl, Ziehen). Auf der Songliste legt eine Tab-Datei einen neuen Song an. */
 export async function addFiles(files){
   files = [...files];
   if(!files.length) return;
@@ -51,10 +49,9 @@ export async function addFiles(files){
         if(r.open && !r.err && openSong(r.open)){ go('noten'); setStatus(r.msg); return; }
         setStatus(r.msg, r.err); continue;
       }
-      const known = ext === 'pdf' || GP_EXT.includes(ext) || AUDIO_EXT.includes(ext) || TEXT_EXT.includes(ext);
-      if(!known){ setStatus(`${f.name}: Dieses Dateiformat kennt die Seite nicht. Es gehen Tab-PDF, Guitar Pro, MP3 und Song-Dateien (.json).`, true); continue; }
+      const known = ext === 'pdf' || GP_EXT.includes(ext) || TEXT_EXT.includes(ext);
+      if(!known){ setStatus(`${f.name}: Dieses Dateiformat kennt die Seite nicht. Es gehen Tab-PDF, Guitar Pro und Song-Dateien (.json).`, true); continue; }
       if(fresh){ newSong(); fresh = false; }
-      if(AUDIO_EXT.includes(ext)){ go('mp3'); emit('mp3File', f); return; }   // Titel erst mit der ersten Spur daraus
       if(TEXT_EXT.includes(ext)){ if(!addText(await f.text(), baseName(f.name), true)) continue; return; }
       const song = {};
       const list = await readTabFile(f, newTrack, song);
@@ -76,14 +73,13 @@ export function initQuelle(){
     const k = b.dataset.src;
     if(k === 'pdf') $('filePdf').click();
     else if(k === 'gp') $('fileGp').click();
-    else if(k === 'mp3'){ if(hasMp3()) go('mp3'); else $('fileMp3').click(); }
     else {
       const open = $('chordBox').hidden;
       $('chordBox').hidden = !open; b.setAttribute('aria-expanded', String(open));
       if(open){ $('chordText').focus(); $('chordBox').scrollIntoView({block: 'nearest'}); }
     }
   }));
-  ['filePdf', 'fileGp', 'fileMp3'].forEach(id => $(id).addEventListener('change', e => { const fs = [...e.target.files]; e.target.value = ''; addFiles(fs); }));
+  ['filePdf', 'fileGp'].forEach(id => $(id).addEventListener('change', e => { const fs = [...e.target.files]; e.target.value = ''; addFiles(fs); }));
   $('chordOk').addEventListener('click', () => {
     const text = $('chordText').value;
     if(!text.trim()){ $('chordText').focus(); return; }

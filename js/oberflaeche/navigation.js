@@ -1,9 +1,9 @@
-/* Bildschirme über die Adresse (#liste, #quelle, #spuren, #noten, #mp3, #hilfe): so gehen Zurück-Knopf und Wischgeste */
+/* Bildschirme über die Adresse (#liste, #quelle, #spuren, #noten, #hilfe): so gehen Zurück-Knopf und Wischgeste */
 import { $, emit } from './basis.js';
 import { app, songTitle } from './zustand.js';
 
-const SCREENS = ['liste', 'quelle', 'spuren', 'noten', 'mp3', 'hilfe'];
-const SONG_SCREENS = ['quelle', 'spuren', 'noten', 'mp3'];
+const SCREENS = ['liste', 'quelle', 'spuren', 'noten', 'hilfe'];
+const SONG_SCREENS = ['quelle', 'spuren', 'noten'];
 export const nav = {cur: '', prev: ''};
 
 export function go(name, replace){
@@ -26,7 +26,7 @@ export function route(){
   nav.prev = nav.cur; nav.cur = name;
   SCREENS.forEach(s => { $('s-' + s).hidden = s !== name; });
   $('kopf').hidden = !SONG_SCREENS.includes(name);
-  const step = name === 'mp3' ? 'quelle' : name;
+  const step = name;
   document.querySelectorAll('#kopf [data-step]').forEach(a => {
     if(a.dataset.step === step) a.setAttribute('aria-current', 'step'); else a.removeAttribute('aria-current');
   });

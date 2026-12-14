@@ -100,7 +100,7 @@ export function plainFields(x, keep){
   for(const k of Object.keys(x && typeof x==='object' ? x : {})){
     const v=x[k];
     if(!/^\w{1,30}$/.test(k) || !keep(k)) continue;
-    if(typeof v==='string') o[k]=v.slice(0, k==='text' || k==='notes' ? 200000 : 300);
+    if(typeof v==='string') o[k]=v.slice(0, k==='text' ? 200000 : 300);
     else if(typeof v==='boolean' || (typeof v==='number' && isFinite(v))) o[k]=v;
   }
   return o;
@@ -109,14 +109,13 @@ export function cleanTrack(x){
   const t=plainFields(x, k=>!TRACK_INTERNAL.includes(k));
   const rh=cleanRhythms(x && x.rhythms); if(rh.length) t.rhythms=rh;
   const int=(v,lo,hi)=>Math.max(lo, Math.min(hi, Math.round(+v)||0));
-  t.kind = t.kind==='chords' || t.kind==='notes' ? t.kind : 'text';
-  ['name','text','notes','hint','tuningSel','custom','pattern','chordLen'].forEach(k=>{ if(k in t && typeof t[k]!=='string') t[k]=String(t[k]); });
-  if(t.kind==='notes') delete t.text; else if(!('text' in t)) t.text='';
+  t.kind = t.kind==='chords' ? 'chords' : 'text';
+  ['name','text','tuningSel','custom','pattern','chordLen'].forEach(k=>{ if(k in t && typeof t[k]!=='string') t[k]=String(t[k]); });
+  if(!('text' in t)) t.text='';
   if('capo' in t) t.capo=int(t.capo,0,12);
   if('octave' in t) t.octave=int(t.octave,-36,36);
   if('offset' in t) t.offset=int(t.offset,-64,64);
   if('role' in t && !['auto','rh','lh'].includes(t.role)) t.role='auto';
-  if('draft' in t){ if(t.draft===true || t.draft==='true') t.draft=true; else delete t.draft; }
   return t;
 }
 export function cleanState(d){

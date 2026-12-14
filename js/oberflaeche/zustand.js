@@ -1,7 +1,6 @@
 /* Der offene Song: Spuren, Einstellungen, Umrechnen in den Klaviersatz. Die Bildschirme hören auf das Ereignis 'render'. */
 import { parseTextTab, textBars, parseChordSheet, chordBars, tuneShift, PATTERNS, tuningFromString, tuningFromLetters, tuningText,
-  defaultTuning, pdfBars, barRhythmMap, barSources, mergeTracks, pianoMode, detectKey, transposeChords, expandBars, normState, EXAMPLE,
-  unpackNotes } from '../kern/index.js';
+  defaultTuning, pdfBars, barRhythmMap, barSources, mergeTracks, pianoMode, detectKey, transposeChords, expandBars, normState, EXAMPLE } from '../kern/index.js';
 import { $, emit } from './basis.js';
 
 export const app = {
@@ -17,7 +16,7 @@ export const TUNINGS = [['auto','Automatisch'],['E2 A2 D3 G3 B3 E4','Standard E 
   ['D#2 G#2 C#3 F#3 A#3 D#4','Halbton tiefer (Eb)'],['D2 G2 C3 F3 A3 D4','Ganzton tiefer (D)'],['C#2 G#2 C#3 F#3 A#3 D#4','Drop C#'],['C2 G2 C3 F3 A3 D4','Drop C'],
   ['B1 F#2 B2 E3 G#3 C#4','Drop B'],['D2 A2 D3 G3 A3 D4','DADGAD'],['D2 G2 D3 G3 B3 D4','Open G'],['B1 E2 A2 D3 G3 B3 E4','7-Saiter H E A D G H E'],
   ['E1 A1 D2 G2','Bass 4-Saiter'],['D1 A1 D2 G2','Bass Drop D'],['B0 E1 A1 D2 G2','Bass 5-Saiter'],['custom','Eigene …']];
-export const KIND_NAME = {pdf: 'Tab-PDF', gp: 'Guitar Pro', chords: 'Akkord-Sheet', text: 'Text-Tab', notes: 'MP3'};
+export const KIND_NAME = {pdf: 'Tab-PDF', gp: 'Guitar Pro', chords: 'Akkord-Sheet', text: 'Text-Tab'};
 
 export function newTrack(kind, props){
   return Object.assign({id: ++app.seq, kind, name: 'Gitarre', text: '', tuningSel: 'auto', custom: 'E2 A2 D3 G3 B3 E4', capo: 0, capoAuto: true,
@@ -85,14 +84,6 @@ export function trackBars(t, o){
     t.warn = '';
     return bars;
   }
-  if(t.kind === 'notes'){
-    const key = (t.notes || '') + '|' + o.ts.num + '/' + o.ts.den;
-    if(t.parsedFor !== key){ t.parsed = unpackNotes(t.notes || '', o.ts); t.parsedFor = key; }
-    const bars = t.parsed.bars;
-    t.info = `${bars.length} Takte · ${t.parsed.count} Töne · aus der Aufnahme erkannt`;
-    t.warn = t.hint || '';
-    return shiftOct(bars, t.octave);
-  }
   const g = t.gp;
   t.info = `${g.bars.length} ${g.bars.length === 1 ? 'Takt' : 'Takte'} · ${g.notes} Töne${g.tuning.length ? ` · Stimmung ${tuningText(g.tuning)}` : ''}${g.capo ? ` · Capo ${g.capo}` : ''} · Rhythmus aus der Datei`;
   t.warn = '';
@@ -120,14 +111,11 @@ export function getState(){
   const t = app.tracks.map(x => x.kind === 'text' || x.kind === 'chords'
     ? {kind: x.kind, pattern: x.pattern, chordLen: x.chordLen, name: x.name, text: x.text, tuningSel: x.tuningSel, custom: x.custom, capo: x.capo, capoAuto: x.capoAuto,
         octave: x.octave, offset: x.offset, role: x.role, roleTouched: x.roleTouched, active: x.active, example: !!x.example}
-    : x.kind === 'notes'
-    ? {kind: 'notes', name: x.name, notes: x.notes || '', octave: x.octave, offset: x.offset, role: x.role, roleTouched: x.roleTouched, active: x.active}
     : {kind: x.kind, name: x.name, file: x.file || '', fileId: x.fileId || '', part: x.part || 0, tuningSel: x.tuningSel, custom: x.custom, capo: x.capo,
         octave: x.octave, offset: x.offset, role: x.role, roleTouched: x.roleTouched, active: x.active});
   app.tracks.forEach((x, k) => {
-    // Rhythmus-Wahl je Takt (Text- und PDF-Spuren) und Rohentwurf-Marke gehören zum Song
+    // Rhythmus-Wahl je Takt (Text- und PDF-Spuren) gehört zum Song
     if(Array.isArray(x.rhythms) && x.rhythms.length) t[k].rhythms = x.rhythms.map(en => ({i: en.i, sig: en.sig || '', r: en.r}));
-    if(x.draft){ t[k].draft = true; if(x.hint) t[k].hint = x.hint; }
   });
   return {s, t};
 }

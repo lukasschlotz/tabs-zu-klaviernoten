@@ -12,8 +12,7 @@ function srcText(t){
   if(t.kind === 'pdf') return 'Tab-PDF · ' + (t.file || '');
   if(t.kind === 'gp') return 'Guitar Pro · ' + (t.file || '');
   if(t.kind === 'text') return 'Text-Tab (ältere Version)';
-  if(t.kind === 'notes') return 'MP3 · Basslinie erkannt';
-  return t.draft ? 'MP3 · Akkorde erkannt' : 'Akkord-Sheet';
+  return 'Akkord-Sheet';
 }
 const HANDS = [['rh', 'Rechts'], ['lh', 'Links'], ['auto', 'Beide']];
 const handTitle = (kind, v) => kind === 'chords' ? {rh: 'Nur die Griffe, rechte Hand', lh: 'Nur der Bass, linke Hand', auto: 'Griffe rechts, Bass links'}[v]
@@ -31,7 +30,6 @@ function feinHtml(t){
   if(tab) h += `<label class="feld">Stimmung${sel('tuningSel', TUNINGS.map(([v, l]) => [v, v === 'auto' ? (t.kind === 'pdf' ? 'Aus dem PDF (sonst Standard)' : 'Aus dem Text (sonst Standard)') : l]), t.tuningSel)}</label>
     <label class="feld">Capo (Bund)<input type="number" data-f="capo" min="0" max="12" inputmode="numeric" value="${capoNow}"></label>`;
   if(tab && t.tuningSel === 'custom') h += `<label class="feld voll">Eigene Stimmung, tiefste Saite zuerst<input type="text" data-f="custom" value="${escH(t.custom)}" placeholder="z. B. D2 A2 D3 G3 B3 E4" autocomplete="off"></label>`;
-  if(t.kind === 'notes') h += `<p class="mute small voll">Die Basstöne aus einer MP3 liegen alle in einer Lage (A1 bis G♯2). Mit „Vorhören“ prüfen; „Oktave“ verschiebt die ganze Spur.</p>`;
   if(t.kind === 'chords') h += `<label class="feld voll">Akkord-Sheet<textarea data-f="text" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off" placeholder="z. B.&#10;[Strophe]&#10;Am          F&#10;Liedtext …&#10;| Am | F | C G |">${escH(t.text)}</textarea></label>`;
   if(t.kind === 'text') h += `<label class="feld voll">Tab-Text<textarea data-f="text" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off">${escH(t.text)}</textarea></label>`;
   h += `<div class="voll row"><button type="button" class="danger" data-a="del">Spur entfernen</button></div>`;
@@ -45,7 +43,7 @@ function trackHtml(t, i){
         <button type="button" class="grip" data-a="grip" aria-label="Spur ${i + 1}, „${escH(t.name)}“: mit Pfeiltasten verschieben" title="Ziehen zum Umsortieren">${ICON.grip}</button>
         <button type="button" class="switch" role="switch" data-a="active" aria-checked="${t.active}" aria-label="${escH(t.name)} verwenden"><span></span></button>
         <div class="track-name">
-          <span class="nm">${escH(t.name)}${t.draft ? '<span class="badge draft">Rohentwurf</span>' : ''}</span>
+          <span class="nm">${escH(t.name)}</span>
           <span class="src">${escH(srcText(t))}</span>
           <span class="info"></span><span class="w" role="status"></span>
         </div>
@@ -61,7 +59,7 @@ function trackHtml(t, i){
 }
 export function renderTracks(){
   const host = $('tracks');
-  if(!app.tracks.length){ host.innerHTML = '<p class="leer">Noch keine Spur. Mit „Weitere Quelle“ ein Tab-PDF, eine Guitar-Pro-Datei, eine MP3 oder ein Akkord-Sheet dazunehmen.</p>'; return; }
+  if(!app.tracks.length){ host.innerHTML = '<p class="leer">Noch keine Spur. Mit „Weitere Quelle“ ein Tab-PDF, eine Guitar-Pro-Datei oder ein Akkord-Sheet dazunehmen.</p>'; return; }
   host.innerHTML = app.tracks.map(trackHtml).join('');
   updateTrackInfo();
 }

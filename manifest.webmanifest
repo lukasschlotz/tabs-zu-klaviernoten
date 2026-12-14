@@ -1,7 +1,7 @@
 {
   "name": "Tabs zu Klaviernoten",
   "short_name": "Klaviernoten",
-  "description": "Tab-PDFs, Guitar-Pro-Dateien, Akkord-Sheets und MP3s in Klaviernoten für zwei Hände umwandeln.",
+  "description": "Tab-PDFs, Guitar-Pro-Dateien und Akkord-Sheets in Klaviernoten für zwei Hände umwandeln.",
   "lang": "de",
   "start_url": "./",
   "scope": "./",

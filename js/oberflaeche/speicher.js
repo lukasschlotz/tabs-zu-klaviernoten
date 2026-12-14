@@ -1,5 +1,6 @@
 /* Songliste im Browser (tabklavier.songs), Sicherungsdatei und Song-Datei */
-import { readLib, migrateLegacy, normState, songName, makeBackup, readBackup, mergeSongs, fileId, b64dec } from '../kern/index.js';
+import { readLib, migrateLegacy, normState, songName, makeBackup, readBackup, mergeSongs, fileId, b64dec,
+  fixFolders, withFolder, folderPath, folderAndBelow, removeFolder, mergeFolders } from '../kern/index.js';
 import { $, setStatus, statusText, emit, sendFile, fileBaseName } from './basis.js';
 import { app, getState, setState, render } from './zustand.js';
 import { gcFiles, putFile, filesFor, loadFiles } from './dateien.js';
@@ -13,7 +14,7 @@ export function newSongId(){ return 's' + Date.now().toString(36) + Math.random(
 function readStore(){ try { return readLib(localStorage.getItem(SONGS_KEY)); } catch (e) { return null; } }
 function writeStore(){ try { localStorage.setItem(SONGS_KEY, JSON.stringify(store.lib)); return true; } catch (e) { return false; } }
 // Änderungen aus anderen Fenstern nicht überschreiben
-function fresh(){ const f = readStore(); if(f) store.lib.songs = f.songs; }
+function fresh(){ const f = readStore(); if(f){ store.lib.songs = f.songs; store.lib.folders = f.folders; if(!f.folders.some(x => x.id === store.lib.dir)) store.lib.dir = ''; } }
 /* Songliste aus dem Speicher neu lesen (Änderung in einem anderen Fenster) */
 export function refresh(){ if(store.lib) fresh(); }
 export const songs = () => store.lib ? store.lib.songs : [];
@@ -28,7 +29,9 @@ export function saveNow(){
   const st = normState(getState()), i = store.lib.songs.findIndex(x => x.id === store.lib.cur);
   if(i < 0 && isBlank(st)) return;   // ein neuer, noch leerer Song kommt erst in die Liste, wenn etwas drin ist
   if(i >= 0 && JSON.stringify(store.lib.songs[i].state) === JSON.stringify(st)) return;
-  const entry = {id: store.lib.cur, changed: Date.now(), state: st};
+  // Der Ordner bleibt; ein neuer Song kommt in den Ordner, der beim Anlegen offen war
+  const folder = i >= 0 ? store.lib.songs[i].folder : store.lib.folders.some(f => f.id === app.newFolder) ? app.newFolder : '';
+  const entry = withFolder({id: store.lib.cur, changed: Date.now(), state: st}, folder);
   if(i < 0) store.lib.songs.push(entry); else store.lib.songs[i] = entry;
   if(writeStore()) gcFiles(store.lib.songs);
   else if(store.canStore){ gcFiles(store.lib.songs); if(!writeStore()) setStatus('Der Speicher des Browsers ist voll. Bitte alte Songs löschen oder mit „Alle Songs als Datei sichern“ wegsichern.', true); }
@@ -43,7 +46,7 @@ export function restore(){
     lib = migrateLegacy(old, Date.now(), newSongId());
     if(lib && writeLib(lib)) try { localStorage.removeItem(OLD_KEY); } catch (e) {}
   }
-  store.lib = lib || {v: 1, cur: null, songs: []};
+  store.lib = lib || {v: 1, cur: null, songs: [], folders: [], dir: '', sort: 'name'};
 }
 function writeLib(lib){ store.lib = lib; return writeStore(); }
 
@@ -67,14 +70,14 @@ export function openSong(id){
 export function newSong(){
   if(app.opened) saveNow();
   const s = Object.assign({}, app.opened ? getState().s : {}, {title: '', bpm: ''}); NEW_SONG_RESET.forEach(k => delete s[k]);
-  store.lib.cur = newSongId(); writeStore();
+  store.lib.cur = newSongId(); app.newFolder = store.lib.dir; writeStore();
   showSong({s, t: []});
   app.opened = true;
 }
 /* Neuen Song mit fertigem Zustand anlegen (geteilter Link, Song-Datei) */
 export function addSong(st, msg){
   if(app.opened) saveNow();
-  store.lib.cur = newSongId();
+  store.lib.cur = newSongId(); app.newFolder = store.lib.dir;
   showSong(st, msg);
   app.opened = true;
   saveNow();
@@ -96,11 +99,55 @@ export function renameSong(id, title){
   writeStore();
 }
 
+/* ---------- Ordner ---------- */
+export function newFolderId(){ return 'd' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+const cleanName = v => String(v || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+export function setDir(id){ store.lib.dir = store.lib.folders.some(f => f.id === id) ? id : ''; writeStore(); }
+export function setSort(v){ store.lib.sort = v === 'recent' ? 'recent' : 'name'; writeStore(); }
+export function createFolder(name, parent){
+  fresh();
+  const f = {id: newFolderId(), name: cleanName(name) || 'Neuer Ordner', parent: store.lib.folders.some(x => x.id === parent) ? parent : '', changed: Date.now()};
+  store.lib.folders.push(f); writeStore(); emit('saved');
+  return f;
+}
+export function renameFolder(id, name){
+  fresh();
+  const f = store.lib.folders.find(x => x.id === id), v = cleanName(name); if(!f || !v) return false;
+  f.name = v; f.changed = Date.now(); writeStore(); emit('saved');
+  return true;
+}
+/* Ordner verschieben; nicht in sich selbst oder einen eigenen Unterordner */
+export function moveFolder(id, parent){
+  fresh();
+  const f = store.lib.folders.find(x => x.id === id); if(!f) return false;
+  if(parent && (folderAndBelow(store.lib.folders, id).has(parent) || !store.lib.folders.some(x => x.id === parent))) return false;
+  f.parent = parent || ''; f.changed = Date.now(); writeStore(); emit('saved');
+  return true;
+}
+export function deleteFolder(id){
+  fresh();
+  const r = removeFolder(store.lib.folders, store.lib.songs, id, Date.now());
+  store.lib.folders = r.folders; store.lib.songs = r.songs;
+  if(!store.lib.folders.some(f => f.id === store.lib.dir)) store.lib.dir = '';
+  writeStore(); emit('saved');
+}
+export function moveSong(id, folder){
+  if(store.lib.cur === id && app.opened) saveNow();
+  fresh();
+  const i = store.lib.songs.findIndex(x => x.id === id); if(i < 0) return false;
+  const to = store.lib.folders.some(f => f.id === folder) ? folder : '';
+  if((store.lib.songs[i].folder || '') === to) return false;
+  store.lib.songs[i] = Object.assign(withFolder(store.lib.songs[i], to), {changed: Date.now()});
+  writeStore(); emit('saved');
+  return true;
+}
+export const folderName = id => { const f = store.lib.folders.find(x => x.id === id); return f ? f.name : 'Alle Songs'; };
+
 /* ---------- Sicherungsdatei und Song-Datei (dasselbe Format) ---------- */
 export async function saveAll(){
   if(app.opened) saveNow();
   if(!store.lib.songs.length){ setStatus('Noch keine Songs zum Sichern.', true); return; }
-  const data = JSON.stringify(makeBackup(store.lib.songs, filesFor(store.lib.songs), Date.now()));
+  const data = JSON.stringify(makeBackup(store.lib.songs, filesFor(store.lib.songs), Date.now(), store.lib.folders));
   const d = new Date(), p = v => String(v).padStart(2, '0');
   const r = await sendFile(`klaviernoten-songs-${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}.json`, data, 'application/json');
   if(r !== 'aborted') setStatus(`${store.lib.songs.length} ${store.lib.songs.length === 1 ? 'Song' : 'Songs'} gesichert. Mit „Song-Datei öffnen“ lässt sich die Datei wieder einlesen, auch auf einem anderen Gerät.`);
@@ -109,7 +156,7 @@ export async function sendSong(id){
   if(store.lib.cur === id && app.opened) saveNow();
   const x = store.lib.songs.find(s => s.id === id);
   if(!x){ setStatus('Der Song ist noch leer: erst eine Quelle wählen.', true); return; }
-  const data = JSON.stringify(makeBackup([x], filesFor([x]), Date.now()));
+  const data = JSON.stringify(makeBackup([x], filesFor([x]), Date.now(), folderPath(store.lib.folders, x.folder)));   // mit dem Weg zu seinem Ordner
   const r = await sendFile(fileBaseName(songName(x.state), 'song') + '.json', data, 'application/json');
   if(r === 'shared') setStatus('Song-Datei geteilt. Auf dem anderen Gerät in der Songliste „Song-Datei öffnen“ wählen.');
   else if(r === 'saved') setStatus('Song-Datei gespeichert. Auf dem anderen Gerät in der Songliste „Song-Datei öffnen“ wählen.');
@@ -124,7 +171,11 @@ export async function importBackup(f){
     const cur = store.lib.songs.find(x => x.id === store.lib.cur), before = cur && JSON.stringify(cur.state);
     let lost = 0;
     Object.keys(b.files).forEach(id => { try { if(fileId(b64dec(b.files[id])) !== id || !putFile(id, b.files[id])) lost++; } catch (e) { lost++; } });
-    const m = mergeSongs(store.lib.songs, b.songs); store.lib.songs = m.songs;
+    const had = new Set(store.lib.songs.map(x => x.id));
+    store.lib.folders = mergeFolders(store.lib.folders, b.folders);
+    const m = mergeSongs(store.lib.songs, b.songs);
+    // Neue Songs ohne Ordner kommen in den Ordner, der gerade offen ist
+    store.lib.songs = fixFolders(m.songs, store.lib.folders).map(x => had.has(x.id) || x.folder || !store.lib.dir ? x : withFolder(x, store.lib.dir));
     if(!writeStore() && store.canStore) throw new Error('Der Speicher des Browsers ist voll.');
     gcFiles(store.lib.songs);
     // Der offene Song wurde durch eine neuere Fassung ersetzt: neu zeigen

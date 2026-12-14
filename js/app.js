@@ -11,7 +11,6 @@ import { initNotenbild } from './oberflaeche/notenbild.js';
 import { initEinstellungen } from './oberflaeche/einstellungen.js';
 import { initNoten } from './oberflaeche/noten.js';
 import { initProbenmodus } from './oberflaeche/probenmodus.js';
-import { initMp3 } from './oberflaeche/mp3.js';
 import { takeShare } from './oberflaeche/teilen.js';
 
 initStatus();
@@ -24,7 +23,6 @@ initNotenbild();
 initEinstellungen();
 initNoten();
 initProbenmodus();
-initMp3();
 
 if(!window.Vex) setStatus('Die Notensatz-Bibliothek konnte nicht geladen werden. Bitte die Seite neu laden.', true);
 // Als App installierbar und offline nutzbar (nicht im eingebetteten Claude-Fenster)
@@ -39,7 +37,7 @@ if(takeShare()) go('noten', true);
 else {
   // Neu geladen mitten in einem Song: denselben Song wieder öffnen
   const h = location.hash.slice(1);
-  if(['quelle', 'spuren', 'noten', 'mp3'].includes(h) && store.lib.cur && store.lib.songs.some(x => x.id === store.lib.cur)) openSong(store.lib.cur);
+  if(['quelle', 'spuren', 'noten'].includes(h) && store.lib.cur && store.lib.songs.some(x => x.id === store.lib.cur)) openSong(store.lib.cur);
   route();
 }
 window.addEventListener('hashchange', () => { if(location.hash.startsWith('#song=') && takeShare()) go('noten', true); });

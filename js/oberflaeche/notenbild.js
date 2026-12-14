@@ -22,9 +22,8 @@ function subtitle(o){
   const act = app.tracks.filter(t => t.active), from = [];
   if(act.some(t => t.kind === 'text' || t.kind === 'pdf')) from.push('Gitarren-Tabulatur');
   if(act.some(t => t.kind === 'gp')) from.push('Guitar Pro');
-  if(act.some(t => t.kind === 'chords' && !t.draft)) from.push('Akkorden');
-  if(act.some(t => t.draft)) from.push('einer Aufnahme (Rohentwurf)');
-  const onlyChords = act.length && act.every(t => t.kind === 'chords' && !t.draft);
+  if(act.some(t => t.kind === 'chords')) from.push('Akkorden');
+  const onlyChords = act.length && act.every(t => t.kind === 'chords');
   return (onlyChords ? 'Klavierbegleitung aus Akkorden' : 'Klavier · aus ' + from.join(' und ')) +
     (o.transpose ? ` · um ${o.transpose > 0 ? '+' : '−'}${Math.abs(o.transpose)} Halbtöne transponiert` : '');
 }

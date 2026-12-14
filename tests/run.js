@@ -660,6 +660,47 @@ test('Laden aus Datei: neue dazu, neuere Fassung gewinnt', () => {
   eq(have[0].state.s.title, 'A', 'Eingabe bleibt unverändert');
 });
 
+test('Ordner: aufräumen, Baum, Weg, Kreise und verwaiste Songs', () => {
+  const st = t => ({ s: { title: t }, t: [] });
+  const lib = A.readLib(JSON.stringify({ v: 1, dir: 'dRock', sort: 'recent', songs: [
+    { id: 's1', changed: 1, folder: 'dRock', state: st('Wonderwall') }, { id: 's2', changed: 2, folder: 'dWeg', state: st('Zombie') },
+    { id: 's3', changed: 3, folder: 'kaputt!', state: st('Creep') }], folders: [
+    { id: 'dRock', name: '  Rock   Klassiker ', parent: '' }, { id: 'dSommer', name: 'Setlist Sommer', parent: 'dRock', changed: 5 },
+    { id: 'dA', name: 'A', parent: 'dB' }, { id: 'dB', name: 'B', parent: 'dA' }, { id: 'dX', name: '', parent: 'dNix' },
+    { id: 'dRock', name: 'doppelt' }, { id: 'falsch', name: 'F' }, null] }));
+  eq(lib.folders.map(f => `${f.id}<${f.parent}:${f.name}`), ['dRock<:Rock Klassiker', 'dSommer<dRock:Setlist Sommer', 'dA<:A', 'dB<dA:B', 'dX<:Ordner'],
+    'Leerzeichen, Kreis aufgelöst, unbekannter Elternordner → oben');
+  eq(lib.songs.map(x => x.id + ':' + (x.folder || '-')), ['s1:dRock', 's2:-', 's3:-'], 'unbekannter Ordner → oben');
+  eq([lib.dir, lib.sort], ['dRock', 'recent']);
+  eq([A.readLib('{"songs":[],"dir":"dNix"}').dir, A.readLib('{"songs":[]}').sort], ['', 'name']);
+  eq(A.folderTree(lib.folders).map(x => '  '.repeat(x.depth) + x.f.name), ['A', '  B', 'Ordner', 'Rock Klassiker', '  Setlist Sommer'], 'nach Namen, Unterordner eingerückt');
+  eq(A.folderPath(lib.folders, 'dSommer').map(f => f.name), ['Rock Klassiker', 'Setlist Sommer']);
+  eq([...A.folderAndBelow(lib.folders, 'dA')], ['dA', 'dB']);
+  eq(['Song 10', 'song 2', 'Äpfel', 'Zebra'].sort(A.byName), ['Äpfel', 'song 2', 'Song 10', 'Zebra'], 'Zahlen der Größe nach');
+});
+
+test('Ordner löschen: Inhalt rutscht nach oben; Sicherung mit Ordnern; Suche', () => {
+  const st = t => ({ s: { title: t }, t: [] });
+  const folders = [{ id: 'dRock', name: 'Rock', parent: '', changed: 1 }, { id: 'dSommer', name: 'Sommer', parent: 'dRock', changed: 1 }, { id: 'dAlt', name: 'Alt', parent: 'dSommer', changed: 1 }];
+  const songs = [{ id: 's1', changed: 1, folder: 'dSommer', state: st('Wonderwall') }, { id: 's2', changed: 1, folder: 'dRock', state: st('Zombie') }];
+  const r = A.removeFolder(folders, songs, 'dSommer', 99);
+  eq(r.folders.map(f => `${f.id}<${f.parent}@${f.changed}`), ['dRock<@1', 'dAlt<dRock@99']);
+  eq(r.songs.map(x => `${x.id}:${x.folder}@${x.changed}`), ['s1:dRock@99', 's2:dRock@1']);
+  const top = A.removeFolder(folders, songs, 'dRock', 5).songs.find(x => x.id === 's2');
+  eq('folder' in top, false, 'ganz oben: kein Ordner-Feld');
+  const b = JSON.parse(JSON.stringify(A.makeBackup(songs, {}, 0, folders)));
+  eq(b.songs[0].folder, 'dSommer');
+  const back = A.readBackup(b);
+  eq([back.folders, back.songs], [folders, songs], 'hin und zurück');
+  eq(A.readBackup({ app: 'tabs-zu-klaviernoten', songs: [{ id: 's9', folder: 'dRock', state: st('X') }] }).songs[0].folder, undefined, 'alte Datei ohne Ordner');
+  const m = A.mergeFolders(folders, [{ id: 'dRock', name: 'Rock neu', parent: '', changed: 2 }, { id: 'dSommer', name: 'alt', parent: '', changed: 0 }, { id: 'dNeu', name: 'Neu', parent: 'dRock', changed: 3 }]);
+  eq(m.map(f => f.name), ['Rock neu', 'Sommer', 'Alt', 'Neu'], 'neuere Fassung gewinnt, neue dazu');
+  const mv = A.mergeSongs(songs, [Object.assign(A.withFolder(songs[1], 'dSommer'), { changed: 5 })]);
+  eq([mv.updated, mv.songs[1].folder], [1, 'dSommer'], 'verschobener Song gilt als neuere Fassung');
+  eq(A.findSongs([...songs, { id: 's3', state: st('Café del Mar') }], 'cafe MAR').map(x => x.id), ['s3'], 'ohne Akzente, alle Wörter');
+  eq(A.findSongs(songs, '  ').length, 0);
+});
+
 test('Datei-Kennung, Base64 und Verweise', () => {
   const big = new Uint8Array(70000).map((_, i) => (i * 7) & 255);
   eq(Array.from(A.b64dec(A.b64enc(big))).every((v, i) => v === big[i]), true, 'große Datei in Stücken');
@@ -980,140 +1021,6 @@ test('Probenmodus: Stufen der Notengröße', () => {
   eq(A.zoomStep(0.5, -1), 0.8, 'unten begrenzt');
 });
 
-/* ---------- MP3 → Akkorde und Bass ---------- */
-// Einsatzkurve wie aus echtem Klang: jeder Einsatz steigt kurz an und klingt über einige Frames ab
-const FPS = 100;
-function onsetCurve(dur, pulses) {
-  const e = new Float32Array(Math.round(dur * FPS));
-  for (const [t, v] of pulses) {
-    const f = t * FPS;
-    for (let k = Math.floor(f) - 2; k < f + 8; k++) { if (k < 0 || k >= e.length) continue; const d = k - f; e[k] += v * (d < 0 ? Math.max(0, 1 + d / 2) : Math.exp(-d / 2)); }
-  }
-  return A.normEnv(e, FPS);
-}
-// Künstlicher Song: Tonbild wie von Basic Pitch (Akkord um C4, Grundton um C2), Einsatzkurven, Basstöne auf jedem Schlag
-const CH = { C: [0, 0], G: [7, 0], Am: [9, 1], F: [5, 0], Dm: [2, 1] };
-function fakeSong(bpm, bpb, prog, o = {}) {
-  const P = 60 / bpm, start = o.start || 0, nb = o.bars || 16, lead = o.lead || 0, dur = start + nb * bpb * P + 1;
-  const frames = [];
-  for (let f = 0, n = A.bpTimeFrame(dur); f < n; f++) {
-    const t = A.bpFrameTime(f), row = new Float32Array(88).fill(0.1), bi = Math.floor((t - start) / P);
-    if (t >= start && bi >= lead * bpb && bi < nb * bpb) {
-      const [r, m] = CH[prog[Math.floor(bi / bpb) % prog.length]];
-      for (const iv of [0, m ? 3 : 4, 7]) row[60 + (r + iv) % 12 - 21] = 0.8;
-      row[36 + r - 21] = 0.9;
-    }
-    frames.push(row);
-  }
-  const all = [], low = [], notes = [];
-  for (let i = lead * bpb; i < nb * bpb; i++) {
-    const t = start + i * P;
-    all.push([t, i % bpb ? 0.6 : 1], [t + P / 2, 0.3]); low.push([t, i % bpb ? 0.3 : 1]);
-    notes.push({ t: t + 0.02, d: P * 0.9, m: 36 + CH[prog[Math.floor(i / bpb) % prog.length]][0], a: 0.6 });
-  }
-  return { d: { frames, env: [onsetCurve(dur, all), onsetCurve(dur, low)], fps: FPS, firstNote: A.firstNote(notes) }, notes };
-}
-
-test('MP3: Tempo aus der Einsatzkurve, auch bei 3-3-2-Rhythmus', () => {
-  const pat = [1, 0.3, 0.8, 1, 0.3, 0.3, 1.6, 0.3];   // Bassdrum auf 1, 2+ und 4, Snare auf 2 und 4, Hi-Hat in Achteln
-  const at = bpm => { const P = 60 / bpm, ps = []; for (let i = 0; i * P / 2 < 60; i++) ps.push([i * P / 2, pat[i % 8]]); return A.estimateTempo(onsetCurve(60, ps), FPS).bpm; };
-  for (const bpm of [70, 80, 90, 100, 110, 120]) if (Math.abs(at(bpm) / bpm - 1) > 0.01) throw new Error(`${bpm} BPM erkannt als ${at(bpm).toFixed(1)}`);
-  // Schnelle Stücke dürfen halb erkannt werden, aber nie im Dreier-Abstand: die Wahl trifft danach die Akkordlänge
-  for (const bpm of [130, 140, 150]) { const r = at(bpm) / bpm; if (Math.abs(r - 1) > 0.01 && Math.abs(r - 0.5) > 0.01) throw new Error(`${bpm} BPM erkannt als ${at(bpm).toFixed(1)}`); }
-});
-
-test('MP3: Akkorde je Takt, halbes oder doppeltes Tempo nach der Akkordlänge, Taktanfang', () => {
-  const run = (bpm, bpb, prog, o, ao) => A.analyseSong(fakeSong(bpm, bpb, prog, o).d, Object.assign({ bpb }, ao));
-  let a = run(120, 4, ['C', 'G', 'Am', 'F']);
-  eq([Math.round(a.bpm), a.phase, a.sheet.lead, a.sheet.bars.length], [120, 0, 0, 16]);
-  eq(a.sheet.text.split('\n')[0], '| C | G | Am | F |');
-  eq(a.key.name, 'C-Dur');
-  a = run(190, 4, ['C', 'G', 'Am', 'F']);
-  eq([Math.round(a.bpm), a.tempoAlt.map(Math.round)], [190, [95, 190]], 'erst halb geschätzt, die Akkordlänge wählt das Doppelte');
-  const late = fakeSong(96, 4, ['Am', 'F', 'C', 'G'], { lead: 2, start: 0.7 });
-  if (Math.abs(A.firstSound(late.d.frames) - (0.7 + 5)) > 0.03) throw new Error('erster Klang bei ' + A.firstSound(late.d.frames));
-  eq(A.firstSound([new Float32Array(88), new Float32Array(88)]), 0, 'Stille');
-  a = run(96, 4, ['Am', 'F', 'C', 'G'], { lead: 2, start: 0.7 });
-  eq([Math.round(a.bpm), a.tempoAlt.map(Math.round)], [96, [96, 192]], 'nicht verdoppelt');
-  eq([a.beats[a.phase] > 5.6 && a.beats[a.phase] < 5.8, a.sheet.text.split('\n')[0]], [true, '| C | G | Am | F |'], 'erster Takt beim ersten Ton');
-  a = run(150, 3, ['C', 'F', 'G', 'C']);
-  eq([Math.round(a.bpm), a.bpb, a.sheet.text.split('\n')[0]], [150, 3, '| C | F | G | C |'], 'Dreiertakt');
-  a = run(120, 4, ['C', 'G', 'Am', 'F'], {}, { bpm: 60 });
-  eq([a.bpm, a.sheet.bars.slice(0, -1).every(b => b.split(' ').length === 2)], [60, true], 'festes halbes Tempo: zwei Akkorde je Takt');
-  a = run(120, 4, ['C', 'G', 'Am', 'F'], {}, { bpm: 120, phase: 2 });
-  eq([a.phase0, a.sheet.text.split('\n')[0]], [2, '| C G | G Am | Am F | F C |'], 'Taktanfang von Hand verschoben');
-});
-
-test('MP3: Akkord-Sheet aus Akkorden je Schlag', () => {
-  const s = A.chordSheet(['N.C.', 'N.C.', 'N.C.', 'N.C.', 'C', 'C', 'C', 'G', 'G', 'G', 'Am', 'Am', 'N.C.', 'N.C.', 'N.C.', 'N.C.', 'F', 'F', 'F', 'F', 'N.C.', 'N.C.', 'N.C.', 'N.C.'], 0, 4, 4);
-  eq([s.lead, s.bars, s.text], [1, ['C', 'G Am', 'Am', 'F'], '| C | G Am | Am | F |'], 'Stille vorn als Versatz, mitten im Song klingt der Akkord weiter, hinten weg');
-  eq(A.chordSheet(['C', 'C', 'F', 'G', 'G', 'G'], 0, 3).bars, ['C', 'G'], 'Dreiertakt: Mehrheit im Takt');
-  eq(A.chordSheet(['C', 'G', 'G', 'G', 'D', 'D', 'D', 'D', 'Em', 'Em', 'Em', 'Em', 'C', 'C', 'C', 'C', 'D', 'D', 'D', 'D'], 0, 4, 2).text, '| C G | D |\n| Em | C |\n| D |', 'Zeilen');
-  eq(A.chordSheet([], 0, 4), { text: '', bars: [], lead: 0 });
-});
-
-test('MP3: Töne aufs Raster, einstimmig, Oktavsprünge geglättet (für herausgelesene Töne)', () => {
-  const beats = [0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5];
-  const raw = [
-    { t: 0.52, d: 0.45, m: 40, a: 0.6 }, { t: 0.53, d: 0.4, m: 52, a: 0.5 },   // gleichzeitig: der tiefere, kräftigere bleibt
-    { t: 1.03, d: 0.2, m: 40, a: 0.6 }, { t: 1.55, d: 0.4, m: 52, a: 0.7 },    // 52 springt eine Oktave weg und zurück
-    { t: 2.02, d: 0.42, m: 43, a: 0.6 }, { t: 2.5, d: 0.04, m: 45, a: 0.9 },   // zu kurz
-    { t: 3.0, d: 0.4, m: 80, a: 0.9 }, { t: 3.03, d: 0.9, m: 45, a: 0.1 }];    // zu hoch, zu leise
-  const o = { lo: 28, hi: 52, mono: 'low', minDur: 0.08, minAmp: 0.25, legato: 0.5, beats, first: 1, grid: 4 };
-  const clean = A.cleanNotes(raw, o);
-  eq(clean.map(n => n.m), [40, 40, 52, 43]);
-  const g = A.notesOnGrid(clean, o);
-  eq(g.map(n => `${n.on}:${n.dur}:${n.midi}`), ['0:1:40', '1:1:40', '2:1:52', '3:0.75:43'], 'auf Schlag 2 beginnt Takt 1; kleine Lücken geschlossen');
-  eq(A.smoothOctaves(g, 28, 60).map(n => n.midi), [40, 40, 40, 43], 'einzelner Oktavsprung zurück');
-  eq(A.smoothOctaves([40, 52, 52, 52].map((m, i) => ({ on: i, dur: 1, midi: m })), 28, 60).map(n => n.midi), [40, 52, 52, 52], 'Lauf in neuer Lage bleibt');
-  eq(A.smoothOctaves([30, 30, 42, 30].map((m, i) => ({ on: i, dur: 1, midi: m })), 31, 60).map(n => n.midi), [30, 30, 42, 30], 'nicht unter den Tonumfang');
-  eq(A.cleanNotes([{ t: 1, d: 0.5, m: 43, a: 0.55 }, { t: 1.01, d: 0.5, m: 31, a: 0.5 }], o).map(n => n.m), [31], 'im Bass zählt der tiefere Ton mehr');
-  eq(A.cleanNotes([{ t: 1, d: 0.45, m: 45, a: 0.6 }, { t: 1.15, d: 0.16, m: 29, a: 0.36 }], o).map(n => `${n.m}/${n.d}`), ['45/0.45'], 'schwacher Nachhall (Bassdrum) fällt weg');
-  eq(A.cleanNotes([{ t: 1, d: 0.45, m: 45, a: 0.6 }, { t: 1.25, d: 0.4, m: 43, a: 0.6 }], o).map(n => `${n.m}/${num(n.d)}`), ['45/0.25', '43/0.4'], 'neuer Einsatz beendet den Ton davor');
-});
-
-test('MP3: Basslinie aus dem Tonbild, feste Lage, Einsätze', () => {
-  const s = fakeSong(120, 4, ['C', 'G', 'Am', 'F']), a = A.analyseSong(s.d, { bpb: 4 }), b = A.bassFromMap(s.d.frames, null, a);
-  eq(b.slice(0, 8).map(n => `${n.on}:${n.dur}:${n.midi}`), ['0:2:36', '2:2:36', '4:2:43', '6:2:43', '8:2:33', '10:2:33', '12:2:41', '14:2:41'],
-    'liegender Ton alle zwei Schläge neu, A1 bis G#2');
-  eq(b.length, 32, 'ganzer Song, danach nichts');
-  // Kleines Tonbild von Hand, Schläge zu 0,5 s: E2 (40), dann E3 (52), ein Schlag Pause, ab Schlag 4 A1 mit neuem Einsatz auf 4+
-  const beats = [0, 0.5, 1, 1.5, 2, 2.5], fr = A.bpTimeFrame(2.5), frames = [], onsets = [];
-  for (let f = 0; f < fr; f++) {
-    const t = A.bpFrameTime(f), row = new Float32Array(88), on = new Float32Array(88);
-    if (t < 0.5) row[40 - 21] = 0.8; else if (t < 1) row[52 - 21] = 0.9; else if (t >= 1.5) row[33 - 21] = 0.7;
-    if (t >= 1.75 && t < 1.8) on[33 - 21] = 0.9;
-    frames.push(row); onsets.push(on);
-  }
-  const m = A.bassFromMap(frames, onsets, { beats, phase: 0, bpb: 4, chords: [] }, { maxLen: 4, lag: 0 });
-  eq(m.map(n => `${n.on}:${n.dur}:${n.midi}`), ['0:3:40', '3:0.5:33', '3.5:1.5:33'],
-    'Oktave zählt nicht; Lücke geschlossen; neuer Einsatz schlägt neu an');
-  eq(A.bassFromMap(frames, onsets, { beats, phase: 0, bpb: 4, chords: [] }, { maxLen: 4, lag: 0, legato: 0 }).map(n => `${n.on}:${n.dur}`),
-    ['0:2', '3:0.5', '3.5:1.5'], 'ohne Legato bleibt die Pause');
-});
-
-test('MP3: Töne packen und entpacken, Takte mit Bindung', () => {
-  const notes = [{ on: 0, dur: 1, midi: 36 }, { on: 1, dur: 4, midi: 43 }, { on: 1, dur: 0.5, midi: 31 }, { on: 6 + 1 / 3, dur: 1 / 3, midi: 40 }];
-  const s = A.packNotes(notes);
-  eq(s.startsWith('n1:'), true);
-  eq(A.readNotes(s).map(n => `${num(n.on)}+${num(n.dur)}:${n.midi}`), ['0+1:36', '1+0.5:31', '1+4:43', '6.333+0.333:40']);
-  const u = A.unpackNotes(s, { num: 4, den: 4 });
-  eq(u.count, 4);
-  eq(u.bars.map(bar), ['0:C2/1 1:G1/0.5 1:G2/3', '0:G2/1~ 2.333:E2/0.333']);
-  eq(A.unpackNotes(s, { num: 3, den: 4 }).bars.map(bar), ['0:C2/1 1:G1/0.5 1:G2/2', '0:G2/2~', '0.333:E2/0.333']);
-  eq([A.readNotes(''), A.readNotes('n1:x y 0.0.10 0.1.zz'), A.readNotes('text')], [[], [], []], 'Unsinn wird übergangen');
-  eq(A.packNotes([]), 'n1:');
-});
-
-test('MP3: notes-Spur übersteht Songliste und Teilen-Link', () => {
-  const t = { kind: 'notes', name: 'Bass (aus MP3)', notes: A.packNotes([{ on: 0, dur: 1, midi: 36 }]), role: 'lh', octave: 0, offset: 2, draft: true, hint: 'Oktaven prüfen', active: true };
-  eq(A.normState({ s: { title: 'M' }, t: [t] }).t, [t]);
-  eq(A.cleanTrack(Object.assign({}, t, { text: 'weg' })), t, 'kein Text-Feld');
-  eq('draft' in A.cleanTrack(Object.assign({}, t, { draft: 'ja' })), false, 'Rohentwurf nur als ja/nein');
-  const raw = A.shareBytes({ s: { title: 'M' }, t: [t] });
-  eq(A.decodeShare('#' + A.packShare(raw, zlib.deflateRawSync(raw))).t, [t]);
-});
-
 /* ---------- Offline-Speicher ---------- */
 test('Offline: jede Datei in css/ und js/ steht in sw.js, jede Datei aus sw.js gibt es', () => {
   const fs = require('fs'), path = require('path'), root = path.join(__dirname, '..');
@@ -1121,7 +1028,6 @@ test('Offline: jede Datei in css/ und js/ steht in sw.js, jede Datei aus sw.js g
   const list = JSON.parse(sw.slice(sw.indexOf('[', sw.indexOf('const FILES')), sw.indexOf('];', sw.indexOf('const FILES')) + 1).replace(/'/g, '"'));
   const walk = d => fs.existsSync(path.join(root, d)) ? fs.readdirSync(path.join(root, d), { withFileTypes: true })
     .flatMap(e => e.isDirectory() ? walk(d + '/' + e.name) : [d + '/' + e.name]) : [];
-  // js/mp3/ (Worker) gehört dazu, lib/mp3/ (Modell) nicht: das hat einen eigenen Speicher
   const need = [...walk('css'), ...walk('js')].filter(f => !f.endsWith('.DS_Store'));
   eq(need.filter(f => !list.includes(f)), [], 'fehlen in sw.js');
   eq(list.filter(f => f !== './' && !fs.existsSync(path.join(root, f))), [], 'stehen in sw.js, gibt es aber nicht');

@@ -4,9 +4,9 @@ import { BAR_RHYTHMS } from './rhythmus.js';
 /* ---------- Songliste und Sicherungsdatei ---------- */
 // Ein Song ist ein Zustand {s:Einstellungen, t:Spuren}, dieselbe Form wie der frühere Einzelstand tabklavier.v1.
 export const BACKUP_APP='tabs-zu-klaviernoten';
-export const TRACK_KINDS=['text','chords','gp','pdf','notes'];
+export const TRACK_KINDS=['text','chords','gp','pdf'];
 export const STATE_TYPES={kind:'string', name:'string', text:'string', pattern:'string', chordLen:'string', tuningSel:'string', custom:'string', role:'string',
-  file:'string', fileId:'string', notes:'string', hint:'string', capo:'number', octave:'number', offset:'number', part:'number', capoAuto:'boolean', roleTouched:'boolean', active:'boolean', example:'boolean', draft:'boolean'};
+  file:'string', fileId:'string', capo:'number', octave:'number', offset:'number', part:'number', capoAuto:'boolean', roleTouched:'boolean', active:'boolean', example:'boolean'};
 export const STATE_SKIP=['id','parsedFor','info','warn','missing'];   // Laufzeitwerte, nie aus Speicher oder Datei übernehmen
 export const plainVal=v=>typeof v==='string' || typeof v==='boolean' || (typeof v==='number' && isFinite(v));
 /* Gespeicherten oder geladenen Zustand prüfen: nur einfache Werte, bekannte Felder mit passendem Typ. null, wenn unbrauchbar. */
@@ -42,7 +42,10 @@ export function cleanSongs(list){
   for(const x of Array.isArray(list) ? list : []){
     if(!x || typeof x.id!=='string' || !/^[\w-]{1,40}$/.test(x.id) || seen.has(x.id)) continue;
     const state=normState(x.state); if(!state) continue;
-    seen.add(x.id); out.push({id:x.id, changed:Math.max(0, +x.changed||0), state});
+    seen.add(x.id);
+    const e={id:x.id, changed:Math.max(0, +x.changed||0)};
+    if(typeof x.folder==='string' && FOLDER_ID.test(x.folder)) e.folder=x.folder;
+    e.state=state; out.push(e);
   }
   return out;
 }
@@ -50,19 +53,22 @@ export function cleanSongs(list){
 export function readLib(raw){
   let d=null; try{ d=JSON.parse(raw||'null'); }catch(e){ return null; }
   if(!d || typeof d!=='object' || !Array.isArray(d.songs)) return null;
-  const songs=cleanSongs(d.songs);
-  return {v:1, cur: songs.some(x=>x.id===d.cur) ? d.cur : songs.length ? songs[0].id : null, songs};
+  const folders=cleanFolders(d.folders), songs=fixFolders(cleanSongs(d.songs), folders);
+  return {v:1, cur: songs.some(x=>x.id===d.cur) ? d.cur : songs.length ? songs[0].id : null, songs, folders,
+    dir: folders.some(f=>f.id===d.dir) ? d.dir : '', sort: d.sort==='recent' ? 'recent' : 'name'};
 }
 /* Alten Einzelstand (tabklavier.v1) als ersten Song übernehmen */
 export function migrateLegacy(raw, now, id){
   let d=null; try{ d=JSON.parse(raw||'null'); }catch(e){ return null; }
   const state=normState(d); if(!state) return null;
-  return {v:1, cur:id, songs:[{id, changed:now, state}]};
+  return {v:1, cur:id, songs:[{id, changed:now, state}], folders:[], dir:'', sort:'name'};
 }
-/* Sicherungsdatei: alle Songs, dazu die gespeicherten Guitar-Pro- und PDF-Dateien (Base64) */
-export function makeBackup(songs, files, now){
+/* Sicherungsdatei: alle Songs, dazu die gespeicherten Guitar-Pro- und PDF-Dateien (Base64) und die Ordner.
+   Ältere Fassungen der Seite lesen sie auch: folders und folder übergehen sie. */
+export function makeBackup(songs, files, now, folders){
   return {app:BACKUP_APP, format:1, exported:new Date(now).toISOString(),
-    songs:songs.map(x=>({id:x.id, name:songName(x.state), changed:x.changed, state:x.state})), files:files||{}};
+    songs:songs.map(x=>Object.assign({id:x.id, name:songName(x.state), changed:x.changed}, x.folder ? {folder:x.folder} : {}, {state:x.state})),
+    files:files||{}, folders:folders||[]};
 }
 export function readBackup(d){
   if(!d || d.app!==BACKUP_APP || !Array.isArray(d.songs)) throw new Error('Das ist keine Sicherung von „Tabs zu Klaviernoten“.');
@@ -70,7 +76,8 @@ export function readBackup(d){
   const files={};
   if(d.files && typeof d.files==='object')
     for(const k of Object.keys(d.files)) if(/^f[\w-]{1,40}$/.test(k) && typeof d.files[k]==='string' && /^[A-Za-z0-9+/]*={0,2}$/.test(d.files[k])) files[k]=d.files[k];
-  return {songs:cleanSongs(d.songs), files};
+  const folders=cleanFolders(d.folders);
+  return {songs:fixFolders(cleanSongs(d.songs), folders), files, folders};
 }
 /* Geladene Songs einordnen: neue dazu, bei gleicher Kennung gewinnt die neuere Fassung */
 export function mergeSongs(songs, incoming){
@@ -78,10 +85,76 @@ export function mergeSongs(songs, incoming){
   for(const x of incoming){
     const i=out.findIndex(y=>y.id===x.id);
     if(i<0){ out.push(x); added++; }
-    else if(x.changed>out[i].changed && JSON.stringify(x.state)!==JSON.stringify(out[i].state)){ out[i]=x; updated++; }
+    else if(x.changed>out[i].changed && (JSON.stringify(x.state)!==JSON.stringify(out[i].state) || (x.folder||'')!==(out[i].folder||''))){ out[i]=x; updated++; }
     else kept++;
   }
   return {songs:out, added, updated, kept};
+}
+/* ---------- Ordner ----------
+   Ein Ordner ist {id:'d…', name, parent, changed}; parent ist '' (oben) oder ein anderer Ordner. Ein Song merkt sich
+   seinen Ordner in folder (fehlt = oben). Kennung und Zeitstempel je Eintrag, damit sich Stände später abgleichen lassen. */
+export const FOLDER_ID=/^d[\w-]{1,40}$/;
+export function cleanFolders(list){
+  const out=[], seen=new Set();
+  for(const x of Array.isArray(list) ? list : []){
+    if(!x || typeof x.id!=='string' || !FOLDER_ID.test(x.id) || seen.has(x.id)) continue;
+    const name=typeof x.name==='string' ? x.name.replace(/\s+/g,' ').trim().slice(0,80) : '';
+    seen.add(x.id);
+    out.push({id:x.id, name:name||'Ordner', parent:typeof x.parent==='string' ? x.parent : '', changed:Math.max(0, +x.changed||0)});
+  }
+  const byId=new Map(out.map(f=>[f.id,f]));
+  for(const f of out) if(f.parent && !byId.has(f.parent)) f.parent='';
+  for(const f of out){   // kein Ordner darf in sich selbst liegen
+    const up=new Set([f.id]);
+    for(let p=f.parent; p; p=byId.get(p).parent){ if(up.has(p)){ f.parent=''; break; } up.add(p); }
+  }
+  return out;
+}
+/* Songs, deren Ordner es nicht (mehr) gibt, liegen oben */
+export function fixFolders(songs, folders){
+  const ids=new Set(folders.map(f=>f.id));
+  return songs.map(x=>x.folder && !ids.has(x.folder) ? withFolder(x,'') : x);
+}
+export function withFolder(x, folder){
+  const o=Object.assign({}, x); if(folder) o.folder=folder; else delete o.folder; return o;
+}
+export const byName=(a,b)=>a.localeCompare(b,'de',{numeric:true, sensitivity:'base'});
+/* Weg von oben bis zum Ordner: [oberster, …, Ordner] */
+export function folderPath(folders, id){
+  const byId=new Map(folders.map(f=>[f.id,f])), path=[];
+  for(let f=byId.get(id); f && path.length<64; f=byId.get(f.parent)) path.unshift(f);
+  return path;
+}
+/* Alle Ordner als Baum in Lesereihenfolge: [{f, depth}] */
+export function folderTree(folders){
+  const out=[], walk=(p,d)=>folders.filter(f=>f.parent===p).sort((a,b)=>byName(a.name,b.name)).forEach(f=>{ out.push({f, depth:d}); walk(f.id, d+1); });
+  walk('', 0);
+  return out;
+}
+/* Kennungen des Ordners und aller Unterordner */
+export function folderAndBelow(folders, id){
+  const ids=new Set([id]); let grew=true;
+  while(grew){ grew=false; for(const f of folders) if(ids.has(f.parent) && !ids.has(f.id)){ ids.add(f.id); grew=true; } }
+  return ids;
+}
+/* Ordner löschen: Songs und Unterordner rutschen eine Ebene nach oben, nichts geht verloren */
+export function removeFolder(folders, songs, id, now){
+  const f=folders.find(x=>x.id===id); if(!f) return {folders, songs};
+  return {folders:folders.filter(x=>x.id!==id).map(x=>x.parent===id ? Object.assign({}, x, {parent:f.parent, changed:now}) : x),
+    songs:songs.map(x=>x.folder===id ? Object.assign(withFolder(x, f.parent), {changed:now}) : x)};
+}
+/* Ordner aus einer Datei einordnen: neue dazu, bei gleicher Kennung gewinnt die neuere Fassung */
+export function mergeFolders(folders, incoming){
+  const out=folders.slice();
+  for(const x of incoming){ const i=out.findIndex(y=>y.id===x.id); if(i<0) out.push(x); else if(x.changed>out[i].changed) out[i]=x; }
+  return cleanFolders(out);
+}
+/* Suche über alle Songs: Titel enthält alle Wörter, ohne Rücksicht auf Groß/klein und Akzente */
+export function findSongs(songs, query){
+  const norm=v=>v.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+  const words=norm(query||'').split(/\s+/).filter(Boolean);
+  if(!words.length) return [];
+  return songs.filter(x=>{ const n=norm(songName(x.state)); return words.every(w=>n.includes(w)); });
 }
 export function fileRefs(songs){
   const r=new Set(); songs.forEach(x=>x.state.t.forEach(t=>{ if(t.fileId) r.add(t.fileId); })); return r;
