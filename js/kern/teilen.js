@@ -116,6 +116,7 @@ export function cleanTrack(x){
   if('octave' in t) t.octave=int(t.octave,-36,36);
   if('offset' in t) t.offset=int(t.offset,-64,64);
   if('role' in t && !['auto','rh','lh'].includes(t.role)) t.role='auto';
+  if('draft' in t){ if(t.draft===true || t.draft==='true') t.draft=true; else delete t.draft; }
   return t;
 }
 export function cleanState(d){
