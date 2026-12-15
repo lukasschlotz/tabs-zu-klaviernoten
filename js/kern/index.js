@@ -2,6 +2,7 @@
 export * from './tonhoehen.js';
 export * from './texttab.js';
 export * from './pdf.js';
+export * from './bildtabs.js';
 export * from './rhythmus.js';
 export * from './akkorde.js';
 export * from './teilen.js';

@@ -195,13 +195,14 @@ export async function readTabFile(f, newTrack, song){
   if(ext === 'pdf'){
     const parsed = await parseFile('pdf', bytes);
     if(!parsed.staves.length){
-      // Fast keine Schrift im PDF: Die Tabs sind Bilder. So wird es, wenn man die Tab-Seite im Browser über den Druckdialog
-      // als PDF sichert (etwa Safari „Als PDF sichern“); eingescannte Blätter genauso. Lesbar sind PDFs mit Bundzahlen als Schrift.
+      // Fast keine Schrift im PDF und auch im Bild keine Bünde gefunden: etwa ein eingescanntes Blatt (schief, unscharf)
       setStatus(parsed.nText < 12
-        ? `${f.name}: In dieser PDF sind die Tabs nur Bilder, keine Schrift. Die kann die Seite nicht lesen. Das passiert, wenn der Browser die Tab-Seite selbst als PDF sichert (im Druckdialog „Als PDF sichern“). Nimm die PDF, die Ultimate Guitar selbst erzeugt, oder die Guitar-Pro-Datei.`
+        ? `${f.name}: In dieser PDF sind die Tabs nur Bilder, und darin hat die Seite keine Bünde gefunden. Das klappt bei sauber gedruckten Tabs (Ultimate Guitar im Browser als PDF gesichert), nicht bei eingescannten oder fotografierten Blättern. Nimm dann die PDF, die Ultimate Guitar selbst erzeugt, oder die Guitar-Pro-Datei.`
         : `${f.name}: keine Tab-Zeilen gefunden. Die Seite liest Tabs (Bundzahlen auf Saitenlinien); reine Notenzeilen ohne Tab gehen nicht.`, true);
       return null;
     }
+    // Tabs nur als Bild (die Tab-Seite im Browser als PDF gesichert): Die Bünde hat die Seite selbst gelesen
+    if(parsed.staves.some(s => s.image)) app.note += ' In dieser PDF sind die Tabs nur Bilder: Die Seite hat die Bünde selbst gelesen. Bitte die Noten kurz mit der PDF vergleichen.';
     const name = baseName(f.name), fid = await keepFile(f.name, bytes, parsed);
     if(refillTracks('pdf', f.name, fid, parsed)) return [];
     return [newTrack('pdf', {name, parsed, file: f.name, fileId: fid, role: (/bass/i.test(name) || parsed.staves[0].nStrings <= 5) ? 'lh' : 'auto'})];

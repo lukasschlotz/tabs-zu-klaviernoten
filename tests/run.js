@@ -1,5 +1,6 @@
 // Aufruf: node tests/run.js   (ohne Abhängigkeiten; Guitar-Pro-Tests nutzen lib/alphaTab.min.js)
 import * as A from './harness.js';
+import { DIGITS } from '../js/kern/ziffern.js';
 import { createRequire } from 'module';
 import { fileURLToPath } from 'url';
 const require = createRequire(import.meta.url);
@@ -1238,6 +1239,55 @@ await atest('Gemeinsam: Verschieben und Ändern getrennt, Kreis, Zählen, Hochla
   const g4 = fakeGitHub();
   for (let i = 0; i < 1200; i++) g4.files.set(`dateien/f${i}.pdf`, { b64: 'AAAA', sha: 'x' + i });
   eq([(await g4.client().list('dateien')).length, await fakeGitHub().client().list('dateien')], [1200, []], 'alle Dateien; leeres Repo');
+});
+
+/* ---------- Tab-PDF nur als Bild ---------- */
+// Eine Seite wie aus dem Browser-Druck (Höhe wie eine A4-Seite bei 1300 Punkten Breite): Notenlinien, Taktstriche, Bünde mit ausgesparter Linie, kleine Taktnummern darüber.
+// Die Ziffern werden aus den mitgelieferten Formen gemalt (Feld für Feld), echte Schriften prüft das nicht.
+function tabImage({ bars, frets, nums, big = null }) {
+  const W = 1300, H = 1400, sp = 30, top = 600, data = new Uint8ClampedArray(W * H * 4).fill(255);
+  const px = (x, y, v) => { if (x < 0 || y < 0 || x >= W || y >= H) return; const i = (y * W + x) * 4; data[i] = data[i + 1] = data[i + 2] = v; };
+  // Eine Zahl ab x (links), mittig auf der Höhe cy: erst die Linie aussparen, dann Ziffer für Ziffer malen
+  const number = (val, set, x, cy, h) => {
+    const gl = [...String(val)].map(ch => { const t = DIGITS[set].find(([k]) => k === ch)[1]; return { t, w: Math.round(t[0] * h) }; });
+    const y0 = Math.round(cy - h / 2), x1 = x + gl.reduce((a, g) => a + g.w + Math.round(h * 0.12), 0);
+    for (let y = y0 - 3; y < y0 + h + 3; y++) for (let xx = x - 3; xx < x1 + 3; xx++) px(xx, y, 255);
+    for (const { t, w } of gl) {
+      for (let y = 0; y < h; y++) for (let xx = 0; xx < w; xx++) if (t[1 + Math.floor(y / h * 10) * 7 + Math.floor(xx / w * 7)] > 0.5) px(x + xx, y0 + y, 0);
+      x += w + Math.round(h * 0.12);
+    }
+  };
+  for (let i = 0; i < 6; i++) for (let x = 50; x <= 1250; x++) px(x, top + i * sp, 0);
+  for (const b of bars) for (let y = top; y <= top + 5 * sp; y++) { px(b, y, 0); px(b + 1, y, 0); }
+  for (const [str, fret, x] of frets) number(fret, 'big', x - 13 * String(fret).length, top + str * sp, 26);
+  nums.forEach((n, i) => { if (n !== null) number(n, 'small', bars[i] + 4, top - sp * 0.7, 17); });
+  if (big) number(big[0], 'bold', big[1] - 15 * String(big[0]).length, top - sp * 1.5, 36);
+  return { data, W, H };
+}
+test('Tab-PDF nur als Bild: Bünde, Saiten und Taktnummern aus den Bildpunkten', () => {
+  const bars = [50, 350, 650, 950, 1250];
+  const img = tabImage({ bars, frets: [[0, 3, 150], [2, 10, 250], [1, 5, 700], [5, 0, 1000]], nums: [1, 2, 6, 7] });
+  const st = A.analysePage(img.data, img.W, img.H, []);
+  eq(st.length, 1, 'eine Tab-Zeile');
+  eq(st[0].image, true, 'aus dem Bild gelesen');
+  eq(st[0].notes.map(n => `${n.str}:${n.fret}`), ['0:3', '1:5', '2:10', '5:0'], 'Saite und Bund');
+  eq(st[0].barNums, [1, 2, 6, 7], 'Taktnummern');
+  // Takt 6 folgt auf einen leeren Takt 2: dazwischen kommen die Takte 3 bis 5 (Mehrtaktpause)
+  const b = A.pdfBars({ staves: st }, null, 0, 0, 4, 'auto');
+  eq(b.length, 7, 'Takte samt Pause');
+  eq(b[0].events.map(e => e.midi), [[67], [65]], 'Takt 1');
+  eq(b[6].events.map(e => e.midi), [[40]], 'Takt 7');
+});
+test('Tab-PDF nur als Bild: falsch gelesene Taktnummer schiebt keine Takte ein, fehlende erste ist Takt 1', () => {
+  const bars = [50, 350, 650, 950, 1250];
+  // „9“ statt 2 (etwa ein Fleck) und die erste Nummer fehlt (am Rand abgeschnitten)
+  const st = A.analysePage(...Object.values(tabImage({ bars, frets: [[0, 3, 150]], nums: [null, 9, 3, 4] })), []);
+  eq(st[0].barNums, [null, 9, 3, 4], 'so gelesen');
+  eq(A.pdfBars({ staves: st }, null, 0, 0, 4, 'auto').length, 4, 'keine eingeschobenen Takte');
+  // Fehlt die erste Nummer und steht über dem leeren ersten Takt eine 16: Mehrtaktpause bis Takt 16
+  const st2 = A.analysePage(...Object.values(tabImage({ bars, frets: [[0, 3, 450]], nums: [null, 17, 18, 19], big: [16, 200] })), []);
+  eq(st2[0].multi[0], 16, 'Zahl der Mehrtaktpause');
+  eq(A.pdfBars({ staves: st2 }, null, 0, 0, 4, 'auto').length, 19, 'Takte 1–16 und 17–19');
 });
 
 /* ---------- Offline-Speicher ---------- */

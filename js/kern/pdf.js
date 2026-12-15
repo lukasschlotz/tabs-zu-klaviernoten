@@ -2,9 +2,11 @@
    Reiner Rechenteil ohne DOM: Die Seite liefert die Bildpunkte (RGBA) und die Textstücke von PDF.js. */
 import { SECTION_RE, quantize } from './texttab.js';
 import { defaultTuning } from './tonhoehen.js';
+import { glyphTokens } from './bildtabs.js';
 
-/* Eine Seite auswerten. data: RGBA-Bildpunkte (W × H), texts: [{str, x, yb, fs, w}] in denselben Koordinaten. */
-export function analysePage(data, W, H, texts){
+/* Eine Seite auswerten. data: RGBA-Bildpunkte (W × H), texts: [{str, x, yb, fs, w}] in denselben Koordinaten.
+   Ohne Ziffern in der Schrift (Tabs nur als Bild) liest glyphTokens sie aus den Bildpunkten; digits: andere Formen (Tests). */
+export function analysePage(data, W, H, texts, digits){
   const dark=new Uint8Array(W*H);
   for(let i=0,j=0;i<dark.length;i++,j+=4){ const l=data[j]*0.3+data[j+1]*0.59+data[j+2]*0.11; dark[i]=l<170?1:0; }
   const gapAllow=Math.round(W*0.02), minLen=W*0.22;
@@ -50,6 +52,8 @@ export function analysePage(data, W, H, texts){
       tokens.push({val:m[1], x:t.x+cw*(m.index+m[0].length/2), xl:t.x+cw*m.index, xr:t.x+cw*(m.index+m[0].length), cy:t.yb-t.fs*0.36, fs:t.fs, paren:m[0].includes('(')});
     }
   }
+  const image=!tokens.length;
+  if(image) tokens.push(...glyphTokens(dark, W, H, groups.filter(g=>g.length>=4 && g.length<=8), digits));
   const staves=[];
   for(const g of groups){
     if(g.length<4 || g.length>8) continue;
@@ -57,7 +61,7 @@ export function analysePage(data, W, H, texts){
     const x0=Math.min(...g.map(l=>l.x0)), x1=Math.max(...g.map(l=>l.x1));
     const notes=[];
     for(const tk of tokens){
-      if(tk.x<x0-sp || tk.x>x1+sp) continue;
+      if(tk.above || tk.x<x0-sp || tk.x>x1+sp) continue;
       const idx=Math.round((tk.cy-g[0].y)/sp);
       if(idx<0 || idx>=g.length) continue;
       if(Math.abs(tk.cy-(g[0].y+idx*sp))>sp*0.42) continue;
@@ -96,18 +100,19 @@ export function analysePage(data, W, H, texts){
     const multi=barRanges.map(([a,b])=>{
       if(finalNotes.some(n=>n.x>a && n.x<b)) return 1;
       const w=b-a;
-      const t=tokens.find(tk=>tk.x>a+w*0.25 && tk.x<b-w*0.25 && tk.cy<g[0].y && tk.cy>g[0].y-sp*5 && +tk.val>1);
+      // Aus dem Bild nur eine große Zahl genau über der Mitte (links davon steht oft das Tempo)
+      const t=tokens.find(tk=>tk.x>a+w*0.25 && tk.x<b-w*0.25 && tk.cy<g[0].y && tk.cy>g[0].y-sp*5 && +tk.val>1 && (!tk.above || (tk.bold && Math.abs(tk.x-(a+b)/2)<w*0.2 && +tk.val<100)));
       return t ? Math.min(+t.val,999) : 1;
     });
     const barNums=barRanges.map(([a])=>{
       let best=null;
       for(const tk of tokens){
-        if(tk.cy>=g[0].y || tk.cy<g[0].y-sp*3 || tk.x<a-sp || tk.x>a+sp*2.5 || tk.fs>sp*1.5 || tk.paren) continue;
+        if(tk.cy>=g[0].y || tk.cy<g[0].y-sp*3 || tk.x<a-sp || tk.x>a+sp*2.5 || tk.fs>sp*1.5 || tk.paren || tk.bold) continue;
         if(!best || Math.abs(tk.x-a)<Math.abs(best.x-a)) best=tk;
       }
       return best ? +best.val : null;
     });
-    staves.push({lines:g.map(l=>l.y), sp, x0, x1, nStrings:g.length, notes:finalNotes, barRanges, multi, weak, barNums});
+    staves.push({lines:g.map(l=>l.y), sp, x0, x1, nStrings:g.length, notes:finalNotes, barRanges, multi, weak, barNums, image});
   }
   const strong=staves.filter(s=>!s.weak);
   const keep=staves.filter(s=>!s.weak || strong.some(r=>r.nStrings===s.nStrings && Math.abs(r.sp-s.sp)<r.sp*0.15 && s.barRanges.length>=1));
@@ -155,11 +160,15 @@ export function pdfBars(an, tuning, capo, octave, B, rhythm, rmap){
       }
       evs.forEach(e=>e.midi.sort((a,b)=>a-b));
       pdfDurations(evs, bx0, bx1, B, (rmap && rmap[bars.length]) || rhythm);
-      bars.push({src:bars.length, rhythm:rmap && rmap[bars.length], events:evs, num:st.barNums?st.barNums[bi]:null, multi:(st.multi && !evs.length)?st.multi[bi]:1, label:st.labels?st.labels[bi]:null, chords:[]});
+      bars.push({src:bars.length, rhythm:rmap && rmap[bars.length], events:evs, num:st.barNums?st.barNums[bi]:null, multi:(st.multi && !evs.length)?st.multi[bi]:1, label:st.labels?st.labels[bi]:null, chords:[], image:!!st.image});
     });
   }
+  // Aus dem Bild gelesene Taktnummern nur, wenn der Takt davor oder danach dazu passt: Eine falsch gelesene oder am Rand
+  // abgeschnittene Nummer schöbe sonst leere Takte ein. Fehlt die erste, ist es Takt 1.
+  const odd=bars.map((b,i)=>b.image && b.num!==null && !((bars[i-1] && bars[i-1].num===b.num-1) || (bars[i+1] && bars[i+1].num===b.num+1)));
+  bars.forEach((b,i)=>{ if(odd[i]) b.num=null; });
   const useNums=bars.filter(b=>b.num!==null).length>=bars.length*0.5;
-  const out=[]; let last=null;
+  const out=[]; let last=bars.length && bars[0].image && bars[0].num===null ? 0 : null;
   bars.forEach(b=>{
     if(useNums && b.num!==null && last!==null && b.num>last+1 && b.num-last-1<=64 && out.length && !out[out.length-1].events.length) for(let r=0;r<b.num-last-1;r++) out.push({events:[], chords:[]});
     out.push(b);
