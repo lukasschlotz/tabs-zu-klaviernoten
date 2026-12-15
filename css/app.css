@@ -118,7 +118,7 @@ label.feld>input,label.feld>select,label.feld>textarea{color:var(--ink)}
 .gm-schritte b{color:var(--ink)}
 .gm-schritte a{color:var(--ink)}
 #gmState.warn{color:var(--warn)}
-#gmLinkOut{font-family:var(--mono);font-size:13px}
+#gmLinkOut,#gmAppLink{font-family:var(--mono);font-size:13px}
 
 /* Ordner, Suche */
 .liste-werkzeug{display:flex;flex-wrap:wrap;gap:10px;align-items:center}

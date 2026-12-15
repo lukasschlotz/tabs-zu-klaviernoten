@@ -1,6 +1,6 @@
 /* Gemeinsamer Speicher: Songs, Ordner und Dateien mit einem privaten GitHub-Repo abgleichen (Bildschirm #gemeinsam).
    Der Zugang (Repo und Zugangsschlüssel) liegt nur auf diesem Gerät (tabklavier.gemeinsam) und geht nur an api.github.com. */
-import { ghClient, syncShared, packAccess, unpackAccess, REPO_RX, TOKEN_RX, SHARED_DIR, sharedFileNames, fileRefs, fileId, whenText } from '../kern/index.js';
+import { ghClient, syncShared, packAccess, unpackAccess, accessFromText, REPO_RX, TOKEN_RX, SHARED_DIR, sharedFileNames, fileRefs, fileId, whenText } from '../kern/index.js';
 import { $, escH, setStatus, on, emit } from './basis.js';
 import { app, render } from './zustand.js';
 import { store, saveNow, sharedLocal, applyShared } from './speicher.js';
@@ -108,6 +108,10 @@ async function fetchFiles(){
 
 /* ---------- Verbinden, trennen, weitergeben ---------- */
 async function connect(repo, token){
+  // Statt des Schlüssels ein Zugangs-Link eingefügt (etwa in der App auf dem Home-Bildschirm): Repo und Schlüssel kommen aus ihm
+  const link = accessFromText(token) || accessFromText(repo);
+  if(link){ repo = link.repo; token = link.token; }
+  else if(/verbinden=/.test(String(token) + ' ' + String(repo))) return fail('Der Zugangs-Link ist unvollständig. Bitte noch einmal ganz kopieren.');
   repo = String(repo || '').trim().replace(/^https?:\/\/(www\.)?github\.com\//i, '').replace(/\.git$/, '').replace(/\/+$/, '');
   token = String(token || '').trim();
   if(!REPO_RX.test(repo)) return fail('Das Repo bitte als „Name/Repo“ eintragen, so wie es in der Adresse bei GitHub steht, etwa „deinname/klaviernoten-daten“.');
@@ -129,16 +133,24 @@ function disconnect(){
   setConf(null); saveConf(); show(); emit('synced', false);
   setStatus('Getrennt. Die Songs bleiben auf diesem Gerät, der gemeinsame Speicher bei GitHub bleibt, wie er ist.');
 }
-function accessLink(){ return location.origin + location.pathname + '#verbinden=' + packAccess(sync.conf.repo, sync.conf.token); }
+const accessLink = a => location.origin + location.pathname + '#verbinden=' + packAccess(a.repo, a.token);
 async function passOn(){
-  const url = accessLink();
+  const url = accessLink(sync.conf);
   if(navigator.share){
-    try { await navigator.share({title: 'Zugang: Tabs zu Klaviernoten', url}); setStatus('Zugang weitergegeben. Auf dem anderen Gerät den Link öffnen und „Verbinden“ tippen.'); return; }
+    try { await navigator.share({title: 'Zugang: Tabs zu Klaviernoten', url}); setStatus('Zugang weitergegeben. Auf dem anderen Gerät den Link öffnen und „Verbinden“ tippen. In der App auf dem Home-Bildschirm den Link stattdessen bei „Zugangsschlüssel“ einfügen.'); return; }
     catch (e) { if(e && e.name === 'AbortError') return; }
   }
-  try { await navigator.clipboard.writeText(url); setStatus('Zugangs-Link kopiert. Nur an euch selbst schicken und auf dem anderen Gerät öffnen.'); }
+  try { await navigator.clipboard.writeText(url); setStatus('Zugangs-Link kopiert. Nur an euch selbst schicken. Auf dem anderen Gerät öffnen oder unter „Gemeinsam nutzen“ bei „Zugangsschlüssel“ einfügen.'); }
   catch (e) { setStatus('Kopieren ging nicht. Der Link steht unten im Feld.', true); $('gmLinkOut').hidden = false; $('gmLinkOut').value = url; $('gmLinkOut').select(); }
 }
+/* Im Browser geöffneter Zugangs-Link auf iPad oder Handy: für die App auf dem Home-Bildschirm kopieren, die einen eigenen Speicher hat */
+async function copyForApp(){
+  if(!sync.pending) return;
+  const url = accessLink(sync.pending);
+  try { await navigator.clipboard.writeText(url); setStatus('Link kopiert. Jetzt die App auf dem Home-Bildschirm öffnen und ihn unter „Gemeinsam nutzen“ bei „Zugangsschlüssel“ einfügen.'); }
+  catch (e) { setStatus('Kopieren ging nicht. Der Link steht unten im Feld: antippen, „Alles auswählen“, „Kopieren“.', true); $('gmAppLink').hidden = false; $('gmAppLink').value = url; $('gmAppLink').select(); }
+}
+const standalone = () => !!(navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches));
 
 /* Zugangs-Link (#verbinden=…) beim Öffnen: nicht sofort verbinden, erst fragen. Liefert true, wenn einer da war. */
 export function takeConnect(){
@@ -157,6 +169,8 @@ function show(){
   if(chip){ chip.dataset.state = c ? sync.state : 'aus'; $('syncChipText').textContent = c ? 'Gemeinsam' : 'Gemeinsam nutzen'; chip.title = c ? syncText() : ''; }
   if(!$('s-gemeinsam')) return;
   $('gmAn').hidden = !c; $('gmAus').hidden = !!c || !!p; $('gmFrage').hidden = !p;
+  $('gmAppHint').hidden = !p || standalone() || !(navigator.maxTouchPoints > 0);
+  if(!p){ $('gmAppLink').hidden = true; $('gmAppLink').value = ''; }
   if(p){
     $('gmFrageText').innerHTML = `Mit dem gemeinsamen Speicher <b>${escH(p.repo)}</b> verbinden? Die Songs auf diesem Gerät kommen dann dazu, und ihr seht beide dieselben Songs und Ordner.`
       + (c && c.repo !== p.repo ? ` Die Verbindung zu <b>${escH(c.repo)}</b> wird dabei ersetzt.` : '');
@@ -183,6 +197,9 @@ export function initGemeinsam(){
   window.addEventListener('pageshow', e => { if(e.persisted) current(); });
   $('gmGo').addEventListener('click', () => connect($('gmRepo').value, $('gmToken').value));
   $('gmToken').addEventListener('keydown', e => { if(e.key === 'Enter'){ e.preventDefault(); $('gmGo').click(); } });
+  // Zugangs-Link eingefügt: zeigen, welches Repo darin steckt
+  $('gmToken').addEventListener('input', () => { const a = accessFromText($('gmToken').value); if(a) $('gmRepo').value = a.repo; });
+  $('gmCopy').addEventListener('click', copyForApp);
   $('gmJa').addEventListener('click', () => { const p = sync.pending; if(p) connect(p.repo, p.token); });
   $('gmNein').addEventListener('click', () => { sync.pending = null; show(); });
   $('gmNow').addEventListener('click', () => syncNow(true));

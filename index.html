@@ -332,6 +332,11 @@
       <p id="gmFrageText"></p>
       <div class="row"><button type="button" class="pri big" id="gmJa">Verbinden</button><button type="button" class="big" id="gmNein">Abbrechen</button></div>
       <p class="mute small">Nur bestätigen, wenn der Link von euch selbst kommt.</p>
+      <div class="stack-s" id="gmAppHint" hidden>
+        <p class="mute small">Nutzt du auf diesem Gerät die App auf dem Home-Bildschirm? Sie hat einen eigenen Speicher und bekommt den Zugang hier nicht mit. Dann den Link kopieren, die App öffnen und ihn unter „Gemeinsam nutzen“ bei „Zugangsschlüssel“ einfügen.</p>
+        <div class="row"><button type="button" id="gmCopy">Link für die App kopieren</button></div>
+        <input type="text" id="gmAppLink" readonly hidden aria-label="Zugangs-Link für die App">
+      </div>
     </div>
 
     <div class="card stack-s" id="gmAn" hidden>
@@ -344,7 +349,7 @@
         <button type="button" class="danger" id="gmOff">Trennen</button>
       </div>
       <input type="text" id="gmLinkOut" readonly hidden aria-label="Zugangs-Link">
-      <p class="mute small">„Zugang an ein anderes Gerät geben“ schickt einen Link, etwa per AirDrop aufs iPad. Wer ihn hat, kann eure Songs sehen und ändern: nur an euch selbst schicken. „Trennen“ beendet den Abgleich auf diesem Gerät, die Songs bleiben hier.</p>
+      <p class="mute small">„Zugang an ein anderes Gerät geben“ schickt einen Link, etwa per AirDrop aufs iPad. Auf dem anderen Gerät den Link öffnen, oder ihn dort unter „Gemeinsam nutzen“ bei „Zugangsschlüssel“ einfügen; so geht es auch in der App auf dem Home-Bildschirm. Wer den Link hat, kann eure Songs sehen und ändern: nur an euch selbst schicken. „Trennen“ beendet den Abgleich auf diesem Gerät, die Songs bleiben hier.</p>
     </div>
 
     <div class="card stack-s" id="gmAus">
@@ -353,9 +358,10 @@
         <li>Bei GitHub ein <b>privates</b> Repo anlegen, etwa „klaviernoten-daten“: <a href="https://github.com/new" target="_blank" rel="noopener">github.com/new</a>, „Private“ wählen. Es darf leer bleiben.</li>
         <li>Einen Zugangsschlüssel anlegen, der nur für dieses Repo gilt: <a href="https://github.com/settings/personal-access-tokens/new?name=Tabs%20zu%20Klaviernoten&amp;description=Gemeinsamer%20Speicher%20f%C3%BCr%20Tabs%20zu%20Klaviernoten&amp;expires_in=none&amp;contents=write" target="_blank" rel="noopener">neuen Schlüssel anlegen</a>. Name und Rechte sind schon eingetragen. Bei „Repository access“ <b>„Only select repositories“</b> und das Repo aus Schritt 1 wählen, dann „Generate token“ und den Schlüssel kopieren.</li>
         <li>Hier eintragen und „Verbinden“ tippen. Für das zweite Gerät danach „Zugang an ein anderes Gerät geben“.</li>
+        <li>Schon auf einem anderen Gerät verbunden? Dann reicht der Zugangs-Link von dort: ihn ins Feld „Zugangsschlüssel“ einfügen, das Repo kommt aus dem Link.</li>
       </ol>
       <label class="feld">Repo<input type="text" id="gmRepo" placeholder="deinname/klaviernoten-daten" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
-      <label class="feld">Zugangsschlüssel<input type="password" id="gmToken" placeholder="github_pat_…" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+      <label class="feld">Zugangsschlüssel<input type="password" id="gmToken" placeholder="github_pat_… oder Zugangs-Link" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
       <div class="row"><button type="button" class="pri big" id="gmGo">Verbinden</button></div>
       <p class="mute small">Der Schlüssel bleibt auf diesem Gerät und geht nur an GitHub. Ohne Verbindung bleibt alles wie bisher nur auf diesem Gerät.</p>
     </div>
@@ -428,6 +434,7 @@
         <h2>Gemeinsamer Speicher</h2>
         <ul>
           <li>Mit „Gemeinsam nutzen“ oben in der Songliste seht ihr in der Band alle dieselben Songs, Ordner und Dateien. Sie liegen in einem privaten GitHub-Repo; wie man es einrichtet, steht dort.</li>
+          <li>Ein weiteres Gerät bekommt den Zugang über „Zugang an ein anderes Gerät geben“: den Link öffnen und „Verbinden“ tippen. Die App auf dem Home-Bildschirm von iPad oder iPhone hat einen eigenen Speicher, getrennt von Safari, und ein Link öffnet sich immer in Safari. Dort den Link deshalb kopieren und in der App unter „Gemeinsam nutzen“ ins Feld „Zugangsschlüssel“ einfügen.</li>
           <li>Abgeglichen wird von selbst: beim Öffnen, nach jeder Änderung und alle anderthalb Minuten. Ohne Internet arbeitet die Seite weiter und gleicht später ab. Die PDFs und Guitar-Pro-Dateien kommen mit aufs Gerät, damit die Noten auch im Proberaum ohne Netz gehen.</li>
           <li>Ändern zwei Leute denselben Song, gilt die zuletzt gespeicherte Fassung. Das Verschieben in einen anderen Ordner zählt dabei für sich und überschreibt keine Änderung. Gelöschte Songs verschwinden überall; was ein Gerät gelöscht hat, bevor es verbunden war, bleibt bei den anderen. GitHub hebt jeden Stand im Verlauf des Repos auf.</li>
         </ul>

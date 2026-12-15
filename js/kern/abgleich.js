@@ -220,6 +220,12 @@ export async function syncShared(gh, io){
 export function packAccess(repo, token){
   return b64enc(new TextEncoder().encode(JSON.stringify({r: repo, t: token}))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
+/* Ein eingefügter Zugangs-Link, als ganze Adresse oder nur ab „#verbinden=“: Repo und Schlüssel, sonst null.
+   So bekommt auch die App auf dem Home-Bildschirm den Zugang, die einen Link nicht selbst öffnen kann. */
+export function accessFromText(s){
+  const m = /#verbinden=([A-Za-z0-9_-]+)/.exec(String(s || ''));
+  return m ? unpackAccess(m[1]) : null;
+}
 export function unpackAccess(s){
   try {
     const d = JSON.parse(new TextDecoder().decode(b64dec(String(s).replace(/-/g, '+').replace(/_/g, '/'))));

@@ -1171,6 +1171,10 @@ test('Gemeinsam: Zusammenführen, Löschmarken, Zugangs-Link', () => {
   eq([back.songs[0].folder, back.gone.s.s2], ['dA', 3]);
   eq(A.unpackAccess(A.packAccess('lukas/tabs-daten', 'github_pat_' + 'A1'.repeat(20))), { repo: 'lukas/tabs-daten', token: 'github_pat_' + 'A1'.repeat(20) });
   eq([A.unpackAccess('kaputt'), A.unpackAccess(A.packAccess('böse repo', 'x'.repeat(30)))], [null, null]);
+  // Eingefügter Zugangs-Link (App auf dem Home-Bildschirm): ganze Adresse, mit Text drumherum, nur ab #verbinden=
+  const zug = A.packAccess('lukas/tabs-daten', 'github_pat_' + 'B2'.repeat(20)), soll = { repo: 'lukas/tabs-daten', token: 'github_pat_' + 'B2'.repeat(20) };
+  eq([A.accessFromText('https://lukasschlotz.github.io/tabs-zu-klaviernoten/#verbinden=' + zug), A.accessFromText('  Hier: https://x.test/#verbinden=' + zug + ' \n'), A.accessFromText('#verbinden=' + zug)], [soll, soll, soll], 'Zugangs-Link eingefügt');
+  eq([A.accessFromText('github_pat_' + 'B2'.repeat(20)), A.accessFromText(zug), A.accessFromText('https://x.test/#verbinden=' + zug.slice(0, 12)), A.accessFromText(''), A.accessFromText(null)], [null, null, null, null, null], 'Schlüssel allein oder kaputter Link: kein Link');
   eq([...A.sharedFileNames([{ state: { t: [{ fileId: 'f1', file: 'Riff.gp5', kind: 'gp' }, { fileId: 'f2', file: 'ohne Endung', kind: 'pdf' }] } }]).values()], ['f1.gp5', 'f2.pdf']);
 });
 
