@@ -185,6 +185,9 @@ function refillTracks(kind, name, fid, res){
   return ph.length;
 }
 
+// Tempo aus einer gelesenen PDF (♩ = 120 über der ersten Zeile), sonst 0
+export const pdfTempo = parsed => ((parsed && parsed.staves || []).find(s => s.tempo) || {}).tempo || 0;
+
 /* ---------- Eine Datei als Spur(en) übernehmen ---------- */
 export const baseName = n => n.replace(/\.[^.]+$/, '').replace(/[_]+/g, ' ').trim();
 export const extOf = n => (n.split('.').pop() || '').toLowerCase();
@@ -203,6 +206,8 @@ export async function readTabFile(f, newTrack, song){
     }
     // Tabs nur als Bild (die Tab-Seite im Browser als PDF gesichert): Die Bünde hat die Seite selbst gelesen
     if(parsed.staves.some(s => s.image)) app.note += ' In dieser PDF sind die Tabs nur Bilder: Die Seite hat die Bünde selbst gelesen. Bitte die Noten kurz mit der PDF vergleichen.';
+    const tempo = pdfTempo(parsed);
+    if(tempo){ song.bpm = tempo; app.note += ` Tempo ${tempo} BPM aus der PDF übernommen.`; }
     const name = baseName(f.name), fid = await keepFile(f.name, bytes, parsed);
     if(refillTracks('pdf', f.name, fid, parsed)) return [];
     return [newTrack('pdf', {name, parsed, file: f.name, fileId: fid, role: (/bass/i.test(name) || parsed.staves[0].nStrings <= 5) ? 'lh' : 'auto'})];

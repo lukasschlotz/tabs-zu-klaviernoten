@@ -5,7 +5,7 @@
 // (ein Test prüft das).
 // Klavierklang (klang/): erst beim ersten Anhören geladen, dann in einem eigenen Speicher, der neue Versionen übersteht.
 // Ändern sich Dateien in klang/, KLANG hochzählen.
-const VERSION = 'tabklavier-8';
+const VERSION = 'tabklavier-9';
 const KLANG = 'tabklavier-klang-1';
 const FILES = [
   './', 'index.html', 'impressum.html', 'favicon.svg', 'manifest.webmanifest',

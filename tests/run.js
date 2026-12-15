@@ -1244,7 +1244,7 @@ await atest('Gemeinsam: Verschieben und Ändern getrennt, Kreis, Zählen, Hochla
 /* ---------- Tab-PDF nur als Bild ---------- */
 // Eine Seite wie aus dem Browser-Druck (Höhe wie eine A4-Seite bei 1300 Punkten Breite): Notenlinien, Taktstriche, Bünde mit ausgesparter Linie, kleine Taktnummern darüber.
 // Die Ziffern werden aus den mitgelieferten Formen gemalt (Feld für Feld), echte Schriften prüft das nicht.
-function tabImage({ bars, frets, nums, big = null }) {
+function tabImage({ bars, frets, nums, big = null, tempo = null }) {
   const W = 1300, H = 1400, sp = 30, top = 600, data = new Uint8ClampedArray(W * H * 4).fill(255);
   const px = (x, y, v) => { if (x < 0 || y < 0 || x >= W || y >= H) return; const i = (y * W + x) * 4; data[i] = data[i + 1] = data[i + 2] = v; };
   // Eine Zahl ab x (links), mittig auf der Höhe cy: erst die Linie aussparen, dann Ziffer für Ziffer malen
@@ -1262,6 +1262,13 @@ function tabImage({ bars, frets, nums, big = null }) {
   for (const [str, fret, x] of frets) number(fret, 'big', x - 13 * String(fret).length, top + str * sp, 26);
   nums.forEach((n, i) => { if (n !== null) number(n, 'small', bars[i] + 4, top - sp * 0.7, 17); });
   if (big) number(big[0], 'bold', big[1] - 15 * String(big[0]).length, top - sp * 1.5, 36);
+  // Tempo: „=“ aus zwei Strichen vor der Zahl, auf Wunsch ein Punkt davor (punktierte Viertel); das Notenzeichen fehlt
+  if (tempo) {
+    const [val, x, dot] = tempo, cy = top - sp * 1.5;
+    number(val, 'bold', x, cy, 30);
+    for (const dy of [-6, 4]) for (let y = 0; y < 3; y++) for (let xx = x - 30; xx < x - 10; xx++) px(xx, cy + dy + y, 0);
+    if (dot) for (let y = 0; y < 5; y++) for (let xx = x - 38; xx < x - 33; xx++) px(xx, cy + 8 + y, 0);
+  }
   return { data, W, H };
 }
 test('Tab-PDF nur als Bild: Bünde, Saiten und Taktnummern aus den Bildpunkten', () => {
@@ -1288,6 +1295,32 @@ test('Tab-PDF nur als Bild: falsch gelesene Taktnummer schiebt keine Takte ein, 
   const st2 = A.analysePage(...Object.values(tabImage({ bars, frets: [[0, 3, 450]], nums: [null, 17, 18, 19], big: [16, 200] })), []);
   eq(st2[0].multi[0], 16, 'Zahl der Mehrtaktpause');
   eq(A.pdfBars({ staves: st2 }, null, 0, 0, 4, 'auto').length, 19, 'Takte 1–16 und 17–19');
+});
+
+test('Tempo aus der Schrift: Notenzeichen, „=“ und Zahl', () => {
+  const t = (str, x, w, fs = 36) => ({ str, x, yb: 489, fs, w });
+  const bpm = texts => A.textTempos(texts).map(m => m.bpm);
+  eq(bpm([t('\uECA5', 152, 15, 60), t('= 190', 177, 80)]), [190], 'Viertel wie bei Ultimate Guitar');
+  eq(bpm([t('\uECA5', 152, 15, 60), t('\uECB7', 168, 6, 60), t('= 80', 177, 60)]), [120], 'punktierte Viertel');
+  eq(bpm([t('♪ = 140', 150, 100)]), [70], 'Achtel');
+  eq(bpm([t('\uECA5', 152, 15, 60), t('=', 177, 15), t('96', 200, 30)]), [96], '„=“ und Zahl getrennt');
+  eq(bpm([t('= 120', 177, 80)]), [120], 'ohne Notenzeichen');
+  eq(bpm([t('x=120', 177, 80), t('Capo = 2', 400, 120), t('= 12', 600, 50)]), [], 'keine Tempoangaben');
+  // Auf einer Seite gehört es zur Tab-Zeile darunter; die Zahl über dem leeren Takt ist keine Mehrtaktpause
+  const img = tabImage({ bars: [50, 350, 650, 950, 1250], frets: [[0, 3, 450]], nums: [1, 2, 3, 4] });
+  const st = A.analysePage(img.data, img.W, img.H, [t('\uECA5', 150, 15, 60), t('= 83', 175, 60)].map(o => Object.assign(o, { yb: 560 }))
+    .concat([{ str: '3', x: 445, yb: 607.2, fs: 20, w: 10 }]));   // der Bund als Schrift auf der obersten Saite
+  eq([st[0].tempo, st[0].multi[0]], [83, 1], 'Tempo der Zeile, keine Pause');
+});
+test('Tempo aus dem Bild: „=“ vor einer Zahl über der ersten Zeile', () => {
+  const bars = [50, 350, 650, 950, 1250];
+  // Über dem leeren ersten Takt, mittig: früher als Mehrtaktpause gelesen
+  let st = A.analysePage(...Object.values(tabImage({ bars, frets: [[0, 3, 450]], nums: [1, 2, 3, 4], tempo: [90, 185] })), []);
+  eq([st[0].tempo, st[0].multi[0], st[0].barNums], [90, 1, [1, 2, 3, 4]], 'Tempo, keine Pause, Taktnummern');
+  st = A.analysePage(...Object.values(tabImage({ bars, frets: [[0, 3, 450]], nums: [1, 2, 3, 4], tempo: [80, 120, true] })), []);
+  eq(st[0].tempo, 120, 'punktierte Viertel');
+  st = A.analysePage(...Object.values(tabImage({ bars, frets: [[0, 3, 450]], nums: [1, 2, 3, 4], big: [16, 200] })), []);
+  eq([st[0].tempo, st[0].multi[0]], [undefined, 16], 'eine Pausenzahl ohne „=“ ist kein Tempo');
 });
 
 /* ---------- Offline-Speicher ---------- */

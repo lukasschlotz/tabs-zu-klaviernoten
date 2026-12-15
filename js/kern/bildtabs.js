@@ -6,10 +6,10 @@ import { DIGITS } from './ziffern.js';
 const GW = 7, GH = 10;   // Raster, in dem eine Ziffer beschrieben wird
 
 /* Ausschnitt um eine Tab-Zeile als eigenes Bitbild, die Notenlinien entfernt (nur wo über und unter der Linie hell ist,
-   so bleiben Ziffern ganz, die auf der Linie sitzen) */
-function region(dark, W, H, g, sp){
+   so bleiben Ziffern ganz, die auf der Linie sitzen). up: so viele Linienabstände darüber */
+function region(dark, W, H, g, sp, up = 2.6){
   const x0 = Math.max(0, Math.floor(Math.min(...g.map(l => l.x0)) - sp)), x1 = Math.min(W - 1, Math.ceil(Math.max(...g.map(l => l.x1)) + sp));
-  const y0 = Math.max(0, Math.floor(g[0].y - sp * 2.6)), y1 = Math.min(H - 1, Math.ceil(g[g.length - 1].y + sp * 0.75));
+  const y0 = Math.max(0, Math.floor(g[0].y - sp * up)), y1 = Math.min(H - 1, Math.ceil(g[g.length - 1].y + sp * 0.75));
   const w = x1 - x0 + 1, h = y1 - y0 + 1, b = new Uint8Array(w * h);
   for(let y = 0; y < h; y++) b.set(dark.subarray((y + y0) * W + x0, (y + y0) * W + x1 + 1), y * w);
   for(const l of g){
@@ -139,4 +139,37 @@ export function glyphTokens(dark, W, H, groups, digits = DIGITS){
     flush();
   }
   return tokens;
+}
+
+/* Tempo über einer Tab-Zeile (♩ = 120): ein „=“ aus zwei flachen Strichen, rechts davon zwei oder drei Ziffern.
+   Sucht bis 6 Linienabstände über der Zeile, nicht über top hinaus. Das Notenzeichen wird nicht gelesen (Viertel ist
+   der Normalfall); ein Punkt vor dem „=“ heißt punktierte Viertel. Liefert {bpm, cy, xl, xr} in Vierteln je Minute oder null. */
+export function tempoMark(dark, W, H, g, top = 0, digits = DIGITS){
+  const sp = (g[g.length - 1].y - g[0].y) / (g.length - 1), up = Math.min(6, (g[0].y - top) / sp);
+  if(up < 1) return null;
+  const R = region(dark, W, H, g, sp, up);
+  const cs = parts(R).map(c => ({c, xl: R.x0 + c.minx, xr: R.x0 + c.maxx + 1, cy: R.y0 + (c.miny + c.maxy) / 2})).filter(o => o.cy < g[0].y - sp * 0.15);
+  const flat = cs.filter(o => o.c.bh < sp * 0.25 && o.c.bw >= o.c.bh * 2.5 && o.c.bw < sp * 1.2);
+  const dots = cs.filter(o => o.c.bh < sp * 0.3 && o.c.bw < sp * 0.3 && o.c.bw <= o.c.bh * 1.6 && o.c.bh <= o.c.bw * 1.6);
+  const set = [...digits.bold, ...digits.small].filter(([k]) => /\d/.test(k));
+  for(const a of flat) for(const b of flat){
+    if(!(b.cy > a.cy && b.cy - a.cy < sp * 0.5 && Math.abs(b.xl - a.xl) <= sp * 0.15 && Math.abs(b.xr - a.xr) <= sp * 0.15)) continue;
+    const eq = {xl: Math.min(a.xl, b.xl), xr: Math.max(a.xr, b.xr), cy: (a.cy + b.cy) / 2};
+    // Ziffern rechts vom „=“: gleich hoch, dicht nebeneinander
+    let val = '', x = eq.xr, h = 0, xl = 0, cy = 0;
+    while(val.length < 3){
+      const d = cs.filter(o => o.c.bh >= sp * 0.4 && o.c.bh <= sp * 1.4 && o.c.bw < sp * 1.2 && o.xl >= x - 1 && o.xl - x < (val ? h * 0.45 : sp)
+        && Math.abs(o.cy - eq.cy) < o.c.bh * 0.4 && (!h || Math.abs(o.c.bh - h) <= h * 0.15)).sort((p, q) => p.xl - q.xl)[0];
+      if(!d) break;
+      const r = nearest(shape(R, d.c), [set]);
+      if(r.d > LIMIT) break;
+      if(!val){ xl = d.xl; cy = d.cy; h = d.c.bh; }
+      val += r.k; x = d.xr;
+    }
+    if(val.length < 2) continue;
+    // Punkt neben dem Notenkopf: unten auf Höhe der Ziffern, kurz vor dem „=“ (nicht die Punkte von „let ring“ darunter)
+    const dot = dots.some(d => d.xr <= eq.xl + 1 && eq.xl - d.xr < h && d.cy > cy - h * 0.2 && d.cy < cy + h * 0.6);
+    return {bpm: Math.round(+val * (dot ? 1.5 : 1)), cy, xl, xr: x};
+  }
+  return null;
 }

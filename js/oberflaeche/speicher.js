@@ -3,7 +3,7 @@ import { readLib, migrateLegacy, normState, songName, makeBackup, readBackup, me
   fixFolders, withFolder, folderPath, folderAndBelow, removeFolder, mergeFolders, cleanFolders } from '../kern/index.js';
 import { $, setStatus, statusText, emit, sendFile, fileBaseName } from './basis.js';
 import { app, getState, setState, render } from './zustand.js';
-import { gcFiles, storeBytes, filesFor, loadFiles } from './dateien.js';
+import { gcFiles, storeBytes, filesFor, loadFiles, pdfTempo } from './dateien.js';
 
 const SONGS_KEY = 'tabklavier.songs', OLD_KEY = 'tabklavier.v1';
 const NEW_SONG_RESET = ['time', 'rhythm', 'key', 'transpose', 'cpb'];   // gehören zum Song; alles andere übernimmt ein neuer Song
@@ -111,8 +111,17 @@ export function showSong(st, msg){
   if(msg) setStatus(msg);
   loadFiles().then(changed => {
     if(/^(Lade|Lese) /.test(statusText())) setStatus(msg || '');   // „Lade PDF-Leser …“ nicht stehen lassen
-    if(changed){ emit('tracks'); render(); }
+    if(changed){ tempoFromPdf(); emit('tracks'); render(); }
   });
+}
+/* Songs aus Tab-PDFs, die noch vor dem Tempo-Lesen angelegt wurden, stehen auf dem voreingestellten Tempo:
+   Steht eins in der PDF, gilt das */
+function tempoFromPdf(){
+  if($('bpm').value !== $('bpm').defaultValue) return;
+  const t = app.tracks.find(t => t.kind === 'pdf' && t.active !== false && pdfTempo(t.parsed));
+  if(!t) return;
+  $('bpm').value = pdfTempo(t.parsed); save();
+  setStatus(`Tempo ${$('bpm').value} BPM aus „${t.file}“ übernommen.`);
 }
 export function openSong(id){
   if(store.lib.cur !== id) saveNow();

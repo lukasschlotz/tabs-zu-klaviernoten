@@ -2,7 +2,7 @@
    Reiner Rechenteil ohne DOM: Die Seite liefert die Bildpunkte (RGBA) und die Textstücke von PDF.js. */
 import { SECTION_RE, quantize } from './texttab.js';
 import { defaultTuning } from './tonhoehen.js';
-import { glyphTokens } from './bildtabs.js';
+import { glyphTokens, tempoMark } from './bildtabs.js';
 
 /* Eine Seite auswerten. data: RGBA-Bildpunkte (W × H), texts: [{str, x, yb, fs, w}] in denselben Koordinaten.
    Ohne Ziffern in der Schrift (Tabs nur als Bild) liest glyphTokens sie aus den Bildpunkten; digits: andere Formen (Tests). */
@@ -52,8 +52,11 @@ export function analysePage(data, W, H, texts, digits){
       tokens.push({val:m[1], x:t.x+cw*(m.index+m[0].length/2), xl:t.x+cw*m.index, xr:t.x+cw*(m.index+m[0].length), cy:t.yb-t.fs*0.36, fs:t.fs, paren:m[0].includes('(')});
     }
   }
-  const image=!tokens.length;
-  if(image) tokens.push(...glyphTokens(dark, W, H, groups.filter(g=>g.length>=4 && g.length<=8), digits));
+  const image=!tokens.length, tg=groups.filter(g=>g.length>=4 && g.length<=8);
+  if(image) tokens.push(...glyphTokens(dark, W, H, tg, digits));
+  // Tempo (♩ = 120): aus der Schrift, sonst aus dem Bild über der obersten Zeile. Seine Zahl ist weder Takt- noch Pausenzahl.
+  const marks=image ? [tg.length && tempoMark(dark, W, H, tg[0], 0, digits)].filter(Boolean) : textTempos(texts);
+  for(const tk of tokens) if(marks.some(mk=>Math.abs(tk.cy-mk.cy)<tk.fs*0.3 && tk.x>mk.xl-tk.fs*0.3 && tk.x<mk.xr+tk.fs*0.3)) tk.tempo=true;
   const staves=[];
   for(const g of groups){
     if(g.length<4 || g.length>8) continue;
@@ -101,13 +104,13 @@ export function analysePage(data, W, H, texts, digits){
       if(finalNotes.some(n=>n.x>a && n.x<b)) return 1;
       const w=b-a;
       // Aus dem Bild nur eine große Zahl genau über der Mitte (links davon steht oft das Tempo)
-      const t=tokens.find(tk=>tk.x>a+w*0.25 && tk.x<b-w*0.25 && tk.cy<g[0].y && tk.cy>g[0].y-sp*5 && +tk.val>1 && (!tk.above || (tk.bold && Math.abs(tk.x-(a+b)/2)<w*0.2 && +tk.val<100)));
+      const t=tokens.find(tk=>tk.x>a+w*0.25 && tk.x<b-w*0.25 && tk.cy<g[0].y && tk.cy>g[0].y-sp*5 && +tk.val>1 && !tk.tempo && (!tk.above || (tk.bold && Math.abs(tk.x-(a+b)/2)<w*0.2 && +tk.val<100)));
       return t ? Math.min(+t.val,999) : 1;
     });
     const barNums=barRanges.map(([a])=>{
       let best=null;
       for(const tk of tokens){
-        if(tk.cy>=g[0].y || tk.cy<g[0].y-sp*3 || tk.x<a-sp || tk.x>a+sp*2.5 || tk.fs>sp*1.5 || tk.paren || tk.bold) continue;
+        if(tk.cy>=g[0].y || tk.cy<g[0].y-sp*3 || tk.x<a-sp || tk.x>a+sp*2.5 || tk.fs>sp*1.5 || tk.paren || tk.bold || tk.tempo) continue;
         if(!best || Math.abs(tk.x-a)<Math.abs(best.x-a)) best=tk;
       }
       return best ? +best.val : null;
@@ -117,7 +120,42 @@ export function analysePage(data, W, H, texts, digits){
   const strong=staves.filter(s=>!s.weak);
   const keep=staves.filter(s=>!s.weak || strong.some(r=>r.nStrings===s.nStrings && Math.abs(r.sp-s.sp)<r.sp*0.15 && s.barRanges.length>=1));
   assignSections(keep, texts);
+  // Das Tempo gehört zur nächsten Tab-Zeile darunter; für den Song zählt das erste
+  for(const mk of marks){
+    const s=keep.find(s=>s.lines[0]>mk.cy);
+    if(s && !s.tempo && mk.bpm>=30 && mk.bpm<=300) s.tempo=mk.bpm;
+  }
   return keep;
+}
+/* Tempoangaben aus der Schrift: Notenzeichen, „=“ und Zahl (♩ = 120; bei Ultimate Guitar ein Zeichen aus der Notenschrift).
+   Liefert [{bpm, cy, xl, xr}] in Vierteln je Minute (xl, xr: die Zahl): Achtel zählen halb, Halbe doppelt, ein Punkt dahinter anderthalbfach. */
+const NOTE_LEN={'\uECA2':4, '\uECA3':2, '\uECA4':2, '\uECA5':1, '\uECA6':1, '\uECA7':0.5, '\uECA8':0.5, '\uECA9':0.25, '\uECAA':0.25,
+  '\u2669':1, '\u266A':0.5, '\u{1D15D}':4, '\u{1D15E}':2, '\u{1D15F}':1, '\u{1D160}':0.5, '\u{1D161}':0.25};
+export function textTempos(texts){
+  const out=[];
+  for(const t of texts){
+    const cw=t.w/Math.max(1,t.str.length);
+    let m=/=\s*(\d{2,3})(?!\d)/.exec(t.str), num, at, xl, xr;
+    if(m){ num=+m[1]; at=m.index; xr=t.x+cw*(m.index+m[0].length); xl=xr-cw*m[1].length; }
+    else if(/=\s*$/.test(t.str)){
+      // „=“ und Zahl als zwei Stücke
+      const nx=texts.find(o=>o!==t && Math.abs(o.yb-t.yb)<t.fs*0.3 && o.x>=t.x+t.w-t.fs*0.2 && o.x-(t.x+t.w)<t.fs*1.5 && /^\s*\d{2,3}(?!\d)/.test(o.str));
+      if(!nx) continue;
+      num=+/\d+/.exec(nx.str)[0]; at=t.str.lastIndexOf('='); xl=nx.x; xr=nx.x+nx.w;
+    } else continue;
+    // Links vom „=“: im selben Stück und in Stücken kurz davor auf derselben Grundlinie
+    const xEq=t.x+cw*at;
+    const left=texts.filter(o=>o!==t && Math.abs(o.yb-t.yb)<Math.max(o.fs,t.fs)*0.5 && o.x+o.w<=t.x+1 && xEq-(o.x+o.w)<t.fs*1.5)
+      .sort((a,b)=>a.x-b.x).map(o=>o.str).join('')+t.str.slice(0,at);
+    const ch=[...left.replace(/\s+/g,'')];
+    let k=ch.length-1, dot=false;
+    if(k>=0 && /[.\uECB7\u{1D16D}]/u.test(ch[k])){ dot=true; k--; }
+    const len=k>=0 ? NOTE_LEN[ch[k]] : undefined;
+    // Ohne Notenzeichen nur eine glaubhafte Zahl und nichts wie „x=120“ davor
+    if(!len && ((k>=0 && /[\p{L}\d]/u.test(ch[k])) || num<30 || num>300)) continue;
+    out.push({bpm:Math.round(num*(len||1)*(dot?1.5:1)), cy:t.yb-t.fs*0.36, xl, xr});
+  }
+  return out;
 }
 export function textLines(texts){
   const items=texts.slice().sort((a,b)=>a.yb-b.yb||a.x-b.x);
