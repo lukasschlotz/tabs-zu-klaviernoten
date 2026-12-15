@@ -174,8 +174,9 @@ export function initGemeinsam(){
   setConf(readConf());
   setRemoteSource(async id => {
     if(!sync.conf || !current()) return null;
-    const name = (sync.remoteFiles && sync.remoteFiles.get(id)) || sharedFileNames(store.lib.songs).get(id);
-    return name ? client().getFile(SHARED_DIR + '/' + name) : null;
+    const conf = sync.conf, name = (sync.remoteFiles && sync.remoteFiles.get(id)) || sharedFileNames(store.lib.songs).get(id);
+    const bytes = name ? await client(conf).getFile(SHARED_DIR + '/' + name) : null;
+    return sync.conf === conf && current() ? bytes : null;   // inzwischen getrennt oder im Impressum alles gelöscht: nicht mehr ablegen
   });
   // Getrennt oder neu verbunden in einem anderen Fenster, oder alles gelöscht im Impressum: diesen Stand übernehmen
   window.addEventListener('storage', e => { if(e.key === CONF_KEY || e.key === null) current(); });
