@@ -98,7 +98,7 @@
         <button type="button" class="tile" data-src="chords" aria-expanded="false" aria-controls="chordBox">
           <span class="tile-ic"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 5h6M4 13h6"/><path d="M4 9h16M4 17h16M4 21h11"/></svg></span>
           <span class="tile-t">Akkord-Sheet</span>
-          <span class="tile-d">Akkorde mit Liedtext einfügen. Daraus wird eine Begleitung für beide Hände.</span>
+          <span class="tile-d">Akkorde mit Liedtext einfügen. Daraus wird eine Begleitung für beide Hände, der Text steht unter den Noten.</span>
         </button>
       </div>
       <input id="filePdf" type="file" hidden multiple accept=".pdf,application/pdf">
@@ -303,6 +303,9 @@
             <label class="feld">Abschnitte
               <select id="sections"><option value="1">Anzeigen</option><option value="0">Ausblenden</option></select>
             </label>
+            <label class="feld">Liedtext
+              <select id="lyrics"><option value="1">Anzeigen</option><option value="0">Ausblenden</option></select>
+            </label>
           </div>
         </section>
         <section class="es">
@@ -390,6 +393,15 @@
           <li><b>Tab-PDF:</b> Bei Ultimate Guitar „Drucken“ wählen und als PDF sichern, am besten je Instrument ein PDF (etwa Gitarre 2 und Streicher). Jedes PDF wird eine eigene Spur, die du in Schritt 2 einer Hand zuteilst. Hat der Browser die Tab-Seite als PDF gesichert, stecken die Tabs nur als Bild darin: Dann liest die Seite die Bünde selbst aus dem Bild, bitte die Noten danach kurz vergleichen. Eingescannte oder fotografierte Blätter gehen nicht.</li>
           <li><b>Guitar Pro:</b> .gp, .gp3 bis .gp7, .gpx und MusicXML. Rhythmus und Takte kommen genau aus der Datei, auch Triolen. Jede Spur der Datei erscheint in Schritt 2.</li>
           <li><b>Akkord-Sheet:</b> Akkordzeilen über dem Liedtext, <code>| Am | F G |</code> oder <code>Am / / /</code> (ein Strich je Schlag). Daraus wird eine Begleitung: Griffe rechts mit kurzen Wegen, Bass links. Jeder Akkord gilt erst einmal einen Takt; die Dauer lässt sich unter „Feinheiten“ ändern.</li>
+        </ul>
+      </div>
+      <div>
+        <h2>Liedtext</h2>
+        <ul>
+          <li><b>Aus dem Akkord-Sheet:</b> Die Textzeile direkt unter einer Akkordzeile steht unter den Noten, jedes Stück an dem Takt, über dem sein Akkord steht. Darum die Leerzeichen zwischen den Akkorden beim Einfügen nicht verändern.</li>
+          <li><b>Aus Guitar Pro:</b> Hat die Datei Liedtext (meist in der Gesangsspur), steht er Silbe für Silbe unter dem passenden Ton, mehrere Strophen untereinander.</li>
+          <li><b>Nur Text:</b> Kommen die Noten aus Tab-PDFs, das Akkord-Sheet als weitere Spur dazunehmen und in Schritt 2 „Nur Text“ wählen. Die Spur spielt dann nicht mit, liefert aber Liedtext und Akkordnamen. Fängt der Text zu früh an, hilft unter „Feinheiten“ „Setzt später ein“. Bei einer Guitar-Pro-Gesangsspur geht das genauso.</li>
+          <li>Der Text steht unter der linken Hand, auch beim Drucken, im Probenmodus und im MusicXML. „Mehr Einstellungen“ → „Liedtext“ blendet ihn aus. Er bleibt wie alles andere auf dem Gerät und im eigenen privaten Repo.</li>
         </ul>
       </div>
       <div>

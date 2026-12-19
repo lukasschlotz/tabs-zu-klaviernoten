@@ -19,7 +19,7 @@ function makeNotes(dur, keys, clef, rest, on){
   });
 }
 function subtitle(o){
-  const act = app.tracks.filter(t => t.active), from = [];
+  const act = app.tracks.filter(t => t.active && t.role !== 'none'), from = [];   // „Nur Text“ spielt nicht mit
   if(act.some(t => t.kind === 'text' || t.kind === 'pdf')) from.push('Gitarren-Tabulatur');
   if(act.some(t => t.kind === 'gp')) from.push('Guitar Pro');
   if(act.some(t => t.kind === 'chords')) from.push('Akkorden');
@@ -54,7 +54,7 @@ export function drawScore(forPrint){
     const tsX = tsShow.map((v, i) => i > 0 && v ? 26 : 0);
     const mw = (W - 8 - extra - tsX.reduce((a, b) => a + b, 0)) / per;
     let x = 4, tTop = 0, bBot = 0; const marks = [];
-    const ped = {list: [], low: 0};
+    const ped = {list: [], low: 0}, lyr = [];
     chunk.forEach((bar, i) => {
       const gi = base + i, w = mw + (i === 0 ? extra : 0) + tsX[i], isLast = gi === bars.length - 1;
       const ts = new VF.Stave(x, TY, w), bs = new VF.Stave(x, BY, w);
@@ -113,6 +113,7 @@ export function drawScore(forPrint){
       new VF.Formatter().joinVoices([tv]).joinVoices([bv]).format([tv, bv], Math.max(40, ts.getNoteEndX() - start - 12));
       tv.draw(ctx, ts); bv.draw(ctx, bs);
       if(PM && PM[gi].length) pedalAnchors(PM[gi], bar, bs, bn, x + w, ped);
+      if(o.lyrics !== false && bar.lyrics) lyricAnchors(bar, bs, x + w, lyr);
       beams.forEach(b => b.setContext(ctx).draw());
       tuplets.forEach(t => t.setContext(ctx).draw());
       ties.forEach(([a, b, n]) => { const idx = [...Array(n).keys()]; new VF.StaveTie({first_note: a, last_note: b, first_indices: idx, last_indices: idx}).setContext(ctx).draw(); });
@@ -145,6 +146,7 @@ export function drawScore(forPrint){
     });
     if(ped.list.length) drawPedal(ctx, ped, x);
     const svg = div.querySelector('svg');
+    if(lyr.length) drawLyrics(ctx, svg, lyr, bBot + 22 + (ped.list.length ? 34 + Math.max(0, ped.low) : 0));
     let y0 = 0, h = 400;
     try { const bb = svg.getBBox(); y0 = Math.floor(bb.y - 8); h = Math.ceil(bb.height + 16); } catch (e) {}
     svg.setAttribute('viewBox', `0 ${y0} ${W} ${h}`); svg.setAttribute('width', W); svg.setAttribute('height', h);
@@ -183,6 +185,33 @@ function drawPedal(ctx, ped, endX){
     pm.setLine(Math.max(0, Math.ceil((ped.low - 11) / 10)));
     pm.setContext(ctx).draw();
   } catch (err) { console.warn('Pedalzeichen:', err); }
+}
+
+/* Liedtext unter der linken Hand: am Ton, der dort beginnt (links zuerst), sonst anteilig im Takt.
+   Gezeichnet wird je Zeile unter allem anderen (auch dem Pedal); je Strophe eine Textreihe. */
+function lyricAnchors(bar, bs, endX, list){
+  const B = bar.ts.num * 4 / bar.ts.den, x0 = bs.getNoteStartX();
+  bar.lyrics.forEach(l => {
+    let ev = null;
+    for(const h of ['lh', 'rh']){ ev = bar.hands[h].find(e => Math.abs(e.on - l.on) < EPS && e.midi.length && e._vf); if(ev) break; }
+    if(!ev) for(const h of ['lh', 'rh']){ ev = bar.hands[h].find(e => Math.abs(e.on - l.on) < EPS && e._vf); if(ev) break; }
+    const x = ev ? ev._vf.getAbsoluteX() - 2 : x0 + (endX - 10 - x0) * l.on / B;
+    list.push({x, text: l.text, v: l.v || 0});
+  });
+}
+function drawLyrics(ctx, svg, list, guess){
+  let y = guess;
+  try { const bb = svg.getBBox(); if(bb && bb.height) y = bb.y + bb.height + 8; } catch (e) {}
+  ctx.save(); ctx.setFillStyle('#111'); ctx.setFont('Arial', 13);
+  const ends = [];
+  list.sort((a, b) => a.v - b.v || a.x - b.x).forEach(l => {
+    let w = 0; try { w = ctx.measureText(l.text).width; } catch (e) {}
+    if(!w) w = l.text.length * 6.6;
+    const x = Math.max(l.x, ends[l.v] === undefined ? -Infinity : ends[l.v] + 6);
+    ctx.fillText(l.text, x, y + 13 + l.v * 17);
+    ends[l.v] = x + w;
+  });
+  ctx.restore();
 }
 
 /* ---------- Beim Abspielen den klingenden Takt markieren ---------- */

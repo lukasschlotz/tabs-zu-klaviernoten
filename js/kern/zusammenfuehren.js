@@ -65,18 +65,19 @@ export function mergeTracks(list, o){
   const nBars=Math.max(0, ...list.map(t=>t.bars.length+t.offset));
   const out=[]; let inN=0, outN=0;
   for(let i=0;i<nBars;i++){
-    const hands={rh:[], lh:[]}; let ts=null, label=null, chords=null, rep=null;
+    const hands={rh:[], lh:[]}; let ts=null, label=null, chords=null, rep=null, lyrics=null;
     const acc={}; // Hände mit Begleitmuster aus Akkord-Spuren (für den Klavier-Modus)
     for(const t of list){
       const b=t.bars[i-t.offset]; if(!b) continue;
       if(!ts && b.ts) ts=b.ts;
       if(!label && b.label) label=b.label;
       if(!chords && b.chords && b.chords.length) chords=b.chords;
+      if(!lyrics && b.lyrics && b.lyrics.length) lyrics=b.lyrics;
       if(!rep && (b.repStart||b.repEnd||b.alt)) rep=b;
     }
     ts=ts||o.ts; const B=ts.num*4/ts.den;
     for(const t of list){
-      const b=t.bars[i-t.offset]; if(!b) continue;
+      const b=t.bars[i-t.offset]; if(!b || t.role==='none') continue;   // „Nur Text“: Liedtext und Akkordnamen, keine Töne
       for(const ev of b.events){
         if(ev.on>=B-EPS) continue;
         const ms=ev.midi.map(m=>m+o.transpose), td=(ev.tied||[]).map(m=>m+o.transpose);
@@ -99,6 +100,7 @@ export function mergeTracks(list, o){
       hands:{rh:fillRests(hands.rh,B), lh:fillRests(hands.lh,B)}};
     outN+=bar.hands.rh.reduce((a,e)=>a+e.midi.length,0)+bar.hands.lh.reduce((a,e)=>a+e.midi.length,0);
     if(acc.rh||acc.lh) bar.acc=acc;
+    const ly=(lyrics||[]).filter(l=>l.on<B-EPS); if(ly.length) bar.lyrics=ly;
     out.push(bar);
   }
   return {bars:out, inN, outN};

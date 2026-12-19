@@ -60,7 +60,7 @@ textarea{width:100%;padding:12px 14px;font:15px/1.4 var(--mono);background:#0c0c
 label.feld{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--mute)}
 label.feld>input,label.feld>select,label.feld>textarea{color:var(--ink)}
 .seg{display:flex;gap:2px;padding:3px;border-radius:12px;border:1px solid var(--line);background:var(--field)}
-.seg button{min-height:42px;padding:0 14px;border-radius:9px;border:0;background:transparent}
+.seg button{min-height:42px;padding:0 14px;border-radius:9px;border:0;background:transparent;white-space:nowrap}
 .seg button:hover{background:#26262c}
 .seg button[aria-pressed=true]{background:var(--ink);color:#151518}
 .switch{flex:none;width:64px;min-height:48px;padding:0;border:0;background:transparent}
@@ -185,6 +185,7 @@ button.link:hover{background:none;color:var(--ink)}
 .track-name .info{color:var(--mute);font-size:13px}
 .track-name .w{color:var(--warn);font-size:13px}
 .track-ctl{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+@media(max-width:420px){.track-ctl .seg button{padding:0 10px}}
 .track.off .track-name,.track.off .track-ctl .seg,.track.off .listen{opacity:.5}
 .listen{min-width:132px;min-height:50px;border-radius:12px}
 .listen[aria-pressed=true]{border-color:var(--acc)}

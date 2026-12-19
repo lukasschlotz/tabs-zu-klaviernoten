@@ -1,4 +1,6 @@
 /* Wiederholungen und Volten. Reiner Rechenteil ohne DOM. */
+import { lyricsFor } from './liedtext.js';
+
 /* ---------- Wiederholungen ---------- */
 export function playOrder(bars){
   const order=[]; let rs=0, pass=1, i=0, guard=0;
@@ -13,6 +15,15 @@ export function playOrder(bars){
   }
   return order;
 }
-export function expandBars(bars){ return playOrder(bars).map(i=>Object.assign({}, bars[i], {repStart:false, repEnd:false, times:0, alt:0})); }
+/* Wiederholungen ausschreiben. Liedtext mit mehreren Strophen: je Durchlauf die passende. */
+export function expandBars(bars){
+  const seen=new Map();
+  return playOrder(bars).map(i=>{
+    const pass=seen.get(i)||0, b=Object.assign({}, bars[i], {repStart:false, repEnd:false, times:0, alt:0});
+    seen.set(i, pass+1);
+    if(b.lyrics){ const l=lyricsFor(b, pass); if(l.length) b.lyrics=l; else delete b.lyrics; }
+    return b;
+  });
+}
 export function altNums(bits){ const a=[]; for(let k=1;k<=8;k++) if(bits & (1<<(k-1))) a.push(k); return a; }
 export function altText(bits){ return altNums(bits).map(n=>n+'.').join(' '); }

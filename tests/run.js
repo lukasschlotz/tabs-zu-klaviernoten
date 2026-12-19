@@ -1339,5 +1339,73 @@ test('Offline: jede Datei in css/ und js/ steht in sw.js, jede Datei aus sw.js g
   eq(list.filter(f => f !== './' && !fs.existsSync(path.join(root, f))), [], 'stehen in sw.js, gibt es aber nicht');
 });
 
+/* ---------- Liedtext (nur selbst ausgedachte Zeilen) ---------- */
+test('Liedtext: Textzeile an den Akkordspalten teilen', () => {
+  eq(A.splitLyric('Ein Testlied mit Text', [0, 12]), ['Ein Testlied', 'mit Text']);
+  eq(A.splitLyric('Und wunderbar', [0, 8]), ['Und', 'wunderbar'], 'mitten im Wort: ganzes Wort zum Akkord');
+  eq(A.splitLyric('wunderbar', [0, 3, 6]), ['wun-', 'der-', 'bar'], 'mehrere Akkorde über einem Wort: Trennstrich');
+  eq(A.splitLyric('Oh ja das geht', [6]), ['Oh ja das geht'], 'Text vor dem ersten Akkord gehört dazu');
+  eq(A.splitLyric('kurz', [0, 10]), ['kurz', ''], 'Akkord hinter dem Textende');
+  eq(['Ein Testlied', 'e|---0---|', 'x2', '| Am | F |', '12 34'].map(A.lyricLike), [true, false, false, false, false]);
+  eq(A.syllables([{ text: 'Ein' }, { text: 'Bei-' }, { text: 'spiel-' }, { text: 'text' }, { text: 'Zwei-', v: 1 }]).map(s => s.syl + ':' + s.text),
+    ['single:Ein', 'begin:Bei', 'middle:spiel', 'end:text', 'begin:Zwei']);
+});
+
+test('Liedtext aus dem Akkord-Sheet landet im richtigen Takt', () => {
+  const txt = ['[Strophe]', 'Am          F', 'Ein Testlied mit Text', 'C       G', 'Und wunderbar', '', '[Refrain]', '| Am | F |', '  Ein  Zwei',
+    'C', 'Zeile eins', 'Zeile zwei', 'G', '', 'Allein nach Leerzeile', 'Am  F', 'e|---0---|'].join('\n');
+  const sh = A.parseChordSheet(txt);
+  eq([sh.count, sh.lyrics], [10, 5], 'Akkorde und Textzeilen');
+  const r = sheetBars(txt);
+  eq(r.bars.map(b => (b.lyrics || []).map(l => l.on + ':' + l.text).join(' | ')),
+    ['0:Ein Testlied', '0:mit Text', '0:Und', '0:wunderbar', '0:Ein', '0:Zwei', '0:Zeile eins Zeile zwei', '', '', '']);
+  eq(r.bars[4].label, 'Refrain', 'Abschnitt bleibt');
+  const half = sheetBars('Am          F\nEin Testlied mit Text', { len: 0.5 });
+  eq(half.bars[0].lyrics, [{ on: 0, text: 'Ein Testlied' }, { on: 2, text: 'mit Text' }], 'halber Takt je Akkord');
+  const sl = sheetBars('Am / / / F / / /\nErst das und dann', {});
+  eq(sl.bars.map(b => b.lyrics), [[{ on: 0, text: 'Erst das' }], [{ on: 0, text: 'und dann' }]], 'Schlag-Striche');
+  eq(sheetBars('Am  F\nCapo: 2').bars.some(b => b.lyrics), false, 'Angaben wie „Capo: 2“ sind kein Text');
+  eq(sheetBars('Am        F\nSie rief: komm her').bars.map(b => b.lyrics[0].text), ['Sie rief:', 'komm her'], 'Text mit Doppelpunkt schon');
+});
+
+test('„Nur Text“: Akkord-Spur liefert Liedtext und Akkordnamen, aber keine Töne', () => {
+  const o = Object.assign({}, O, { repeats: 'signs', chords: true, sections: true, lyrics: true });
+  const r = sheetBars('Am          F\nEin Testlied mit Text');
+  const m = A.mergeTracks([{ bars: r.bars, role: 'none', offset: 0 }], o);
+  eq(m.bars.map(b => [b.chords.map(c => c.text).join(), (b.lyrics || [])[0].text, b.hands.rh.every(e => !e.midi.length) && b.hands.lh.every(e => !e.midi.length)]),
+    [['Am', 'Ein Testlied', true], ['F', 'mit Text', true]]);
+  const both = A.mergeTracks([{ bars: [{ events: [{ on: 0, dur: 4, midi: [64], tied: [] }], ts: O.ts }], role: 'rh', offset: 0 }, { bars: r.bars, role: 'none', offset: 1 }], o);
+  eq(both.bars.map(b => [hand(b.hands.rh), (b.lyrics || []).map(l => l.text).join()]), [['0:E4/4', ''], ['0:r/4', 'Ein Testlied'], ['0:r/4', 'mit Text']], 'mit Versatz');
+  eq(A.cleanTrack({ kind: 'chords', text: '', role: 'none' }).role, 'none', 'bleibt beim Teilen erhalten');
+});
+
+test('Liedtext: Strophen beim Ausschreiben, MusicXML und MIDI', () => {
+  const ts = O.ts, ev0 = [{ on: 0, dur: 2, midi: [48], tied: [] }, { on: 2, dur: 2, midi: [52], tied: [] }];
+  const src = [{ events: ev0, ts, repStart: true, lyrics: [{ on: 0, text: 'Ers-' }, { on: 2, text: 'te' }, { on: 0, text: 'Zwei-', v: 1 }, { on: 2, text: 'te', v: 1 }] },
+    { events: ev0, ts, repEnd: true, times: 2, lyrics: [{ on: 0, text: 'Stro-' }, { on: 2, text: 'phe' }] }];
+  const ex = A.expandBars(src);
+  eq(ex.map(b => b.lyrics.map(l => l.text).join(' ')), ['Ers- te', 'Stro- phe', 'Zwei- te', 'Stro- phe'], 'je Durchlauf die passende Strophe');
+  const o = Object.assign({}, O, { repeats: 'signs', chords: true, sections: true, lyrics: true });
+  const m = A.mergeTracks([{ bars: src, role: 'lh', offset: 0 }], o);
+  const xml = A.buildMusicXML({ bars: m.bars, fifths: 0, o }, 'Liedtext');
+  const lyr = [...xml.matchAll(/<lyric number="(\d)" placement="below"><syllabic>(\w+)<\/syllabic><text>([^<]*)<\/text><\/lyric>/g)].map(x => x.slice(1).join(':'));
+  eq(lyr, ['1:begin:Ers', '2:begin:Zwei', '1:end:te', '2:end:te', '1:begin:Stro', '1:end:phe']);
+  eq((xml.match(/<lyric /g) || []).length, 6, 'nur an der ersten Note eines Akkords');
+  eq(A.buildMusicXML({ bars: m.bars, fifths: 0, o: Object.assign({}, o, { lyrics: false }) }, '').includes('<lyric'), false, 'ausgeblendet');
+  const midi = readMidi(A.buildMidi({ bars: m.bars, fifths: 0, o }, '', 60));
+  eq(metaOf(midi.tracks[0], 0x05).map(e => e.t / 960 + ':' + txt(e)), ['0:Ers', '2:te ', '4:Stro', '6:phe ', '8:Zwei', '10:te ', '12:Stro', '14:phe ']);
+  eq(metaOf(readMidi(A.buildMidi({ bars: m.bars, fifths: 0, o: { lyrics: false } }, '', 60)).tracks[0], 0x05).length, 0, 'MIDI ohne Text');
+});
+
+if (AT) test('Guitar Pro: Liedtext Silbe für Silbe, auch zweite Strophe', () => {
+  const res = A.readGp(gpFromTex('.\n\\track "Gesang"\n\\lyrics "Ein Bei-spiel-text hier"\n\\lyrics 0 "Noch ei-ne Stro-phe"\n\\staff {score}\nc4.4 d4.4 e4.4 f4.4 | g4.2 r.4 a4.4'), AT);
+  const t = res.tracks[0];
+  eq(t.lyrics, true);
+  eq(t.bars[0].lyrics, [{ on: 0, text: 'Ein' }, { on: 0, text: 'Noch', v: 1 }, { on: 1, text: 'Bei-' }, { on: 1, text: 'ei-', v: 1 }, { on: 2, text: 'spiel-' }, { on: 2, text: 'ne', v: 1 },
+    { on: 3, text: 'text' }, { on: 3, text: 'Stro-', v: 1 }]);
+  eq(t.bars[1].lyrics, [{ on: 0, text: 'hier' }, { on: 0, text: 'phe', v: 1 }], 'Pause bekommt keinen Text');
+  eq(t.bars[1].events.some(e => 'lyr' in e), false, 'Hilfsfeld wieder weg');
+});
+
 console.log(`\n${passed} bestanden, ${failed} fehlgeschlagen`);
 process.exit(failed ? 1 : 0);

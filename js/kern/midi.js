@@ -1,5 +1,6 @@
 /* MIDI (Standard-MIDI-Datei Typ 1). Reiner Rechenteil ohne DOM. */
 import { playOrder } from './wiederholungen.js';
+import { lyricsFor } from './liedtext.js';
 
 /* ---------- MIDI (Standard-MIDI-Datei Typ 1) ---------- */
 /* Spur 1: Titel, Tempo, Taktart, Tonart, Abschnitte als Marker. Spur 2: rechte Hand (Kanal 1), Spur 3: linke Hand (Kanal 2).
@@ -24,14 +25,15 @@ export function buildMidi(S, title, bpm){
   const meta=[{t:0, k:0, d:midiText(0x03, title||'Klaviernoten')}, {t:0, k:0, d:[0xff,0x51,3, tempo>>>16&255, tempo>>>8&255, tempo&255]},
     {t:0, k:0, d:[0xff,0x59,2, (fifths||0)&255, 0]}];
   const hands={rh:[], lh:[]}, last={};
-  let t=0, pts=null;
+  let t=0, pts=null; const pass=new Map();
   for(const bi of playOrder(bars)){
-    const bar=bars[bi], ts=bar.ts;
+    const bar=bars[bi], ts=bar.ts, n=pass.get(bi)||0; pass.set(bi, n+1);
     if(!pts || pts.num!==ts.num || pts.den!==ts.den){
       const click=ts.den===8 && ts.num%3===0 && ts.num>3 ? 36 : Math.round(96/ts.den);
       meta.push({t:T(t), k:0, d:[0xff,0x58,4, ts.num, Math.round(Math.log2(ts.den)), click, 8]}); pts=ts;
     }
     if(bar.label && (!o || o.sections!==false)) meta.push({t:T(t), k:0, d:midiText(0x06, bar.label)});
+    if(!o || o.lyrics!==false) lyricsFor(bar, n).filter(l=>!l.v).forEach(l=>meta.push({t:T(t+l.on), k:0, d:midiText(0x05, /-$/.test(l.text) ? l.text.replace(/-+$/,'') : l.text+' ')}));
     for(const h of ['rh','lh']) for(const ev of bar.hands[h]) for(const m of ev.midi){
       const st=T(t+ev.on), en=Math.max(st+1, T(t+ev.on+ev.dur)), pv=last[h+m];
       if(ev.tied.includes(m) && pv && pv.en===st){ pv.en=en; continue; }

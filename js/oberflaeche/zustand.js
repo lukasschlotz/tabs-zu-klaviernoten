@@ -41,7 +41,8 @@ export function trackBars(t, o){
     const P = t.parsed, tu = textTuning(t), capo = t.capoAuto && P.capo !== null ? P.capo : t.capo, shift = capo + tuneShift(tu);
     const r = chordBars(t.sheet, o, {len: +t.chordLen || 1, pattern: t.pattern || 'beats', shift, octave: t.octave, role: t.role, maxN: o.maxNotes});
     const pat = (PATTERNS.find(p => p[0] === t.pattern) || PATTERNS[1])[1].replace(/ \(.*\)$/, '');
-    t.info = t.sheet.count ? `${t.sheet.count} Akkorde · ${r.bars.length} ${r.bars.length === 1 ? 'Takt' : 'Takte'} · Begleitung „${pat}“${shift ? ` · klingt ${shift > 0 ? '+' : '−'}${Math.abs(shift)} Halbtöne (Capo/Stimmung)` : ''}` : '';
+    const ly = t.sheet.lyrics ? ` · Liedtext (${t.sheet.lyrics} ${t.sheet.lyrics === 1 ? 'Zeile' : 'Zeilen'})` : '';
+    t.info = t.sheet.count ? `${t.sheet.count} Akkorde · ${r.bars.length} ${r.bars.length === 1 ? 'Takt' : 'Takte'}${t.role === 'none' ? ' · spielt nicht mit, nur Text und Akkordnamen' : ` · Begleitung „${pat}“`}${ly}${shift && t.role !== 'none' ? ` · klingt ${shift > 0 ? '+' : '−'}${Math.abs(shift)} Halbtöne (Capo/Stimmung)` : ''}` : '';
     t.warn = !t.text.trim() ? 'Noch keine Akkorde. Unter „Feinheiten“ das Akkord-Sheet einfügen.' : !t.sheet.count ? 'Keine Akkorde erkannt. Akkordnamen sollten in eigenen Zeilen stehen, z. B. „Am   F   C   G“.' :
       r.unknown ? `${r.unknown} unbekannte Akkordnamen übersprungen.` : '';
     return r.bars;
@@ -85,18 +86,18 @@ export function trackBars(t, o){
     return bars;
   }
   const g = t.gp;
-  t.info = `${g.bars.length} ${g.bars.length === 1 ? 'Takt' : 'Takte'} · ${g.notes} Töne${g.tuning.length ? ` · Stimmung ${tuningText(g.tuning)}` : ''}${g.capo ? ` · Capo ${g.capo}` : ''} · Rhythmus aus der Datei`;
+  t.info = `${g.bars.length} ${g.bars.length === 1 ? 'Takt' : 'Takte'} · ${t.role === 'none' ? 'spielt nicht mit, nur der Liedtext' : g.notes + ' Töne'}${g.lyrics ? (t.role === 'none' ? '' : ' · mit Liedtext') : ''}${g.tuning.length ? ` · Stimmung ${tuningText(g.tuning)}` : ''}${g.capo ? ` · Capo ${g.capo}` : ''} · Rhythmus aus der Datei`;
   t.warn = '';
   return shiftOct(g.bars, t.octave);
 }
 
 /* Einstellungen, die zum Song gehören (Felder unter „Mehr Einstellungen“) */
-export const OPT_IDS = ['time','rhythm','key','transpose','split','perLine','maxNotes','maxSpan','repeats','chords','sections','cpb','pm','pmPedal','pmLh','pmBlock'];
+export const OPT_IDS = ['time','rhythm','key','transpose','split','perLine','maxNotes','maxSpan','repeats','chords','sections','lyrics','cpb','pm','pmPedal','pmLh','pmBlock'];
 export function opts(){
   const tv = $('time').value; const [num, den] = (tv === 'auto' ? '4/4' : tv).split('/').map(Number);
   return {ts: {num, den}, B: num * 4 / den, split: +$('split').value, perLine: $('perLine').value, rhythm: $('rhythm').value, key: $('key').value,
     transpose: +$('transpose').value, maxNotes: +$('maxNotes').value, maxSpan: +$('maxSpan').value, repeats: $('repeats').value,
-    chords: $('chords').value === '1', sections: $('sections').value === '1', cpb: +$('cpb').value};
+    chords: $('chords').value === '1', sections: $('sections').value === '1', lyrics: $('lyrics').value === '1', cpb: +$('cpb').value};
 }
 export function pianoOpts(){
   return $('pm').value === '1' ? {pedal: $('pmPedal').value, lh: $('pmLh').value, block: $('pmBlock').value === '1'} : null;

@@ -198,7 +198,7 @@ export function previewTrack(t){
   stopPlay();
   const o = opts();
   let bars = trackBars(t, o); if(o.repeats === 'expand') bars = expandBars(bars);
-  const {bars: merged} = mergeTracks([{bars, role: t.role, offset: 0}], o);
+  const {bars: merged} = mergeTracks([{bars, role: t.role === 'none' ? 'auto' : t.role, offset: 0}], o);   // „Nur Text“ trotzdem vorhören
   if(!merged.some(b => b.hands.rh.some(e => e.midi.length) || b.hands.lh.some(e => e.midi.length))){ setStatus('Diese Spur hat noch keine Töne.', true); return; }
   start(merged, {speed: 1, from: 0, to: 0, countIn: 0, loop: false}, 'track', t.id);
 }

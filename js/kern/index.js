@@ -5,6 +5,7 @@ export * from './pdf.js';
 export * from './bildtabs.js';
 export * from './rhythmus.js';
 export * from './akkorde.js';
+export * from './liedtext.js';
 export * from './teilen.js';
 export * from './wiederholungen.js';
 export * from './ueben.js';

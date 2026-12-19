@@ -1,6 +1,7 @@
 /* Akkord-Sheets: Akkordnamen → Klavierbegleitung. Reiner Rechenteil ohne DOM. */
 import { CHORD_TOK, cleanText, repTimes, sectionOf, transposeChord } from './texttab.js';
 import { EPS, PC, REF, detectKey } from './tonhoehen.js';
+import { lyricLike, splitLyric } from './liedtext.js';
 
 /* ---------- Akkord-Sheets: Akkordnamen → Klavierbegleitung ---------- */
 /* Akkordsymbol → Grundton, Bass und Intervalle über dem Grundton. Wer H schreibt, meint mit B das Bb. */
@@ -101,53 +102,73 @@ export function accompBar(segs, B, ts, pattern, st, maxN){
   return evs;
 }
 /* Zeilen eines Akkord-Sheets lesen: Akkorde über dem Liedtext, Taktschreibweise | Am | F G |,
-   Schlag-Striche Am / / /, Abschnitte und Wiederholungen (x2). */
+   Schlag-Striche Am / / /, Abschnitte und Wiederholungen (x2). Die Textzeile unter einer Akkordzeile
+   wird an den Spalten der Akkorde geteilt (items[i].lyric, bei Taktschreibweise lyr[Takt]). */
 export const BAR_TOK=/^(%|\.+|\/+|-+|x?\d+x?|\(x?\d+x?\)|N\.?C\.?)$/i;
-export function parseChordSheet(raw){
-  const rows=[]; let label=null, count=0;
-  const lines=cleanText(raw).split('\n');
-  for(let line of lines){
-    if(!line.trim()) continue;
-    const sec=sectionOf(line); if(sec){ label=sec; continue; }
-    const pre=/^\s*\[?([^:\[\]|]{2,24})\]?\s*:\s+(.+)$/.exec(line);
-    if(pre && sectionOf(pre[1])){ label=sectionOf(pre[1]); line=pre[2]; }
-    else if(pre) continue;
-    const times=repTimes(line);
-    let row=null;
-    if(line.includes('|')){
-      const cells=line.split('|').map(c=>c.replace(/^:|:$/g,'').trim());
-      const bars=[]; let okLine=true, any=false;
-      cells.forEach((c,ci)=>{
-        if(!c) return;
-        const toks=c.split(/\s+/);
-        if(toks.every(tk=>/^(x?\d+x?|\(x?\d+x?\))$/i.test(tk)) && ci>=cells.length-2) return;
-        const items=[];
-        for(const tk of toks){
-          if(CHORD_TOK.test(tk)){ items.push({text:tk.replace(/^\(|\)$|\*$/g,''), beats:1}); any=true; }
-          else if(tk==='%') items.push({repeat:true});
-          else if(BAR_TOK.test(tk)){ if(/^[\/.]+$/.test(tk) && items.length) items[items.length-1].beats+=tk.length; else if(/^[\/.\-]+$/.test(tk) && !items.length) items.push({hold:true}); }
-          else { okLine=false; break; }
-        }
-        bars.push(items);
-      });
-      if(okLine && any && bars.length) row={kind:'bars', bars, times};
-    }
-    if(!row){
-      const toks=line.trim().split(/\s+/), items=[]; let slashes=false, ok=true;
+function chordRow(line, base){
+  const times=repTimes(line);
+  if(line.includes('|')){
+    const bars=[], cols=[]; let okLine=true, any=false, off=0;
+    const raw=line.split('|'), cells=raw.map(c=>c.replace(/^:|:$/g,'').trim());
+    cells.forEach((c,ci)=>{
+      const at=off; off+=raw[ci].length+1;
+      if(!c || !okLine) return;
+      const toks=c.split(/\s+/);
+      if(toks.every(tk=>/^(x?\d+x?|\(x?\d+x?\))$/i.test(tk)) && ci>=cells.length-2) return;
+      const items=[];
       for(const tk of toks){
-        if(CHORD_TOK.test(tk)) items.push({text:tk.replace(/^\(|\)$|\*$/g,''), beats:1});
-        else if(/^[\/.]+$/.test(tk) && items.length){ items[items.length-1].beats+=tk.length; slashes=true; }
-        else if(BAR_TOK.test(tk) || /^[-–]+$/.test(tk)) continue;
-        else { ok=false; break; }
+        if(CHORD_TOK.test(tk)){ items.push({text:tk.replace(/^\(|\)$|\*$/g,''), beats:1}); any=true; }
+        else if(tk==='%') items.push({repeat:true});
+        else if(BAR_TOK.test(tk)){ if(/^[\/.]+$/.test(tk) && items.length) items[items.length-1].beats+=tk.length; else if(/^[\/.\-]+$/.test(tk) && !items.length) items.push({hold:true}); }
+        else { okLine=false; break; }
       }
-      if(ok && items.length) row={kind:'line', items, slashes, times};
+      bars.push(items); cols.push(base+at+Math.max(0, raw[ci].search(/[^\s:]/)));
+    });
+    if(okLine && any && bars.length) return {kind:'bars', bars, cols, times};
+  }
+  const items=[]; let slashes=false;
+  for(const m of line.matchAll(/\S+/g)){
+    const tk=m[0];
+    if(CHORD_TOK.test(tk)) items.push({text:tk.replace(/^\(|\)$|\*$/g,''), beats:1, col:base+m.index});
+    else if(/^[\/.]+$/.test(tk) && items.length){ items[items.length-1].beats+=tk.length; slashes=true; }
+    else if(BAR_TOK.test(tk) || /^[-–]+$/.test(tk)) continue;
+    else return null;
+  }
+  return items.length ? {kind:'line', items, slashes, times} : null;
+}
+/* Textzeile an eine Akkordzeile hängen. Weitere Textzeilen ohne eigene Akkordzeile kommen ans Ende. */
+function addLyric(row, line){
+  if(row.lyric){
+    const tail=line.trim().replace(/\s+/g,' ');
+    if(row.kind==='line'){ const it=[...row.items].reverse().find(x=>x.lyric) || row.items[row.items.length-1]; it.lyric=(it.lyric ? it.lyric+' ' : '')+tail; }
+    else { const k=row.lyr.reduce((a,x,i)=>x ? i : a, row.lyr.length-1); row.lyr[k]=(row.lyr[k] ? row.lyr[k]+' ' : '')+tail; }
+    return;
+  }
+  row.lyric=true;
+  if(row.kind==='line') splitLyric(line, row.items.map(x=>x.col)).forEach((f,i)=>{ if(f) row.items[i].lyric=f; });
+  else row.lyr=splitLyric(line, row.cols);
+}
+const META_KEY=/^(capo|kapo|kapodaster|tuning|stimmung|key|tonart|tempo|bpm|time|takt|taktart|tabbed by|author|autor|artist|interpret|song|titel|title|difficulty|strumming|anschlag)$/i;
+export function parseChordSheet(raw){
+  const rows=[]; let label=null, count=0, lyrics=0, wait=null;
+  const lines=cleanText(raw).split('\n');
+  for(const orig of lines){
+    if(!orig.trim()){ wait=null; continue; }
+    const sec=sectionOf(orig); if(sec){ label=sec; wait=null; continue; }
+    const pre=/^\s*\[?([^:\[\]|]{2,24})\]?\s*:\s+(.+)$/.exec(orig), preSec=pre && sectionOf(pre[1]);
+    let line=orig, base=0;
+    if(preSec){ label=preSec; line=pre[2]; base=orig.length-line.length; }
+    const row=!pre || preSec ? chordRow(line, base) : null;
+    if(!row){
+      if(wait && !preSec && !(pre && META_KEY.test(pre[1].trim())) && lyricLike(orig)){ addLyric(wait, orig); lyrics++; }
+      else wait=null;
+      continue;
     }
-    if(!row) continue;
     row.label=label; label=null;
     count+= row.kind==='bars' ? row.bars.reduce((a,b)=>a+b.filter(i=>i.text).length,0) : row.items.length;
-    rows.push(row);
+    rows.push(row); wait=row;
   }
-  return {rows, count};
+  return {rows, count, lyrics};
 }
 /* Sheet → Takte mit Begleitung. g: {len (Takte je Akkord), pattern, shift (Capo/Stimmung), octave, role, maxN} */
 export function chordBars(sheet, o, g){
@@ -156,7 +177,7 @@ export function chordBars(sheet, o, g){
   for(const row of sheet.rows){
     const first=segBars.length;
     if(row.kind==='bars'){
-      for(const items of row.bars){
+      row.bars.forEach((items,k)=>{
         let list=items;
         if(items.length===1 && items[0].repeat) list=(segBars[segBars.length-1]||{list:[]}).list.map(x=>Object.assign({},x,{cont:false}));
         else if(items.length===1 && items[0].hold) list=last ? [{text:last, beats:1, cont:true}] : [];
@@ -164,18 +185,18 @@ export function chordBars(sheet, o, g){
         const tot=list.reduce((a,x)=>a+x.beats,0)||1;
         let t=0; const segs=list.map(x=>{ const s={on:t*B/tot, len:x.beats*B/tot, text:x.text, cont:x.cont}; t+=x.beats; return s; });
         if(list.length) last=list[list.length-1].text;
-        segBars.push({list, segs});
-      }
+        segBars.push({list, segs, lyr: row.lyr && row.lyr[k] ? [{on:0, text:row.lyr[k]}] : null});
+      });
     } else {
       // Ohne Schlag-Striche: jeder Akkord g.len Takte; mit Strichen: jeder Strich ein Schlag
       let pos=0; const segs=[];
-      row.items.forEach(x=>{ const len = row.slashes ? x.beats*4/o.ts.den : g.len*B; segs.push({on:pos, len, text:x.text}); pos+=len; last=x.text; });
+      row.items.forEach(x=>{ const len = row.slashes ? x.beats*4/o.ts.den : g.len*B; segs.push({on:pos, len, text:x.text, lyric:x.lyric}); pos+=len; last=x.text; });
       const total=Math.ceil(pos/B-EPS)*B||B;
       if(segs.length) segs[segs.length-1].len+= total-pos;
       for(let b0=0;b0<total-EPS;b0+=B){
-        const inBar=[];
-        segs.forEach(s=>{ const a=Math.max(s.on,b0), e=Math.min(s.on+s.len,b0+B); if(e-a>EPS) inBar.push({on:a-b0, len:e-a, text:s.text, cont:s.on<b0-EPS}); });
-        segBars.push({list:inBar, segs:inBar});
+        const inBar=[], lyr=[];
+        segs.forEach(s=>{ const a=Math.max(s.on,b0), e=Math.min(s.on+s.len,b0+B); if(e-a>EPS) inBar.push({on:a-b0, len:e-a, text:s.text, cont:s.on<b0-EPS}); if(s.lyric && s.on>=b0-EPS && s.on<b0+B-EPS) lyr.push({on:s.on-b0, text:s.lyric}); });
+        segBars.push({list:inBar, segs:inBar, lyr:lyr.length ? lyr : null});
       }
     }
     if(segBars.length>first){
@@ -198,7 +219,9 @@ export function chordBars(sheet, o, g){
     let evs=accompBar(segs, B, o.ts, g.pattern, st, g.maxN);
     if(g.role==='rh' || g.role==='lh') evs=evs.filter(e=>e.hand===g.role);
     if(g.octave) evs.forEach(e=>{ e.midi=e.midi.map(m=>m+g.octave); });
-    bars.push({events:evs, ts:o.ts, label:sb.label||null, chords:names, repStart:!!sb.repStart, repEnd:!!sb.repEnd, times:sb.times||0, alt:0});
+    const bar={events:evs, ts:o.ts, label:sb.label||null, chords:names, repStart:!!sb.repStart, repEnd:!!sb.repEnd, times:sb.times||0, alt:0};
+    if(sb.lyr) bar.lyrics=sb.lyr;
+    bars.push(bar);
   }
   return {bars, unknown, fifths};
 }

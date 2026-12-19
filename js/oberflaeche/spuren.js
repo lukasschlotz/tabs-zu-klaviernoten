@@ -14,8 +14,12 @@ function srcText(t){
   if(t.kind === 'text') return 'Text-Tab (ältere Version)';
   return 'Akkord-Sheet';
 }
-const HANDS = [['rh', 'Rechts'], ['lh', 'Links'], ['auto', 'Beide']];
-const handTitle = (kind, v) => kind === 'chords' ? {rh: 'Nur die Griffe, rechte Hand', lh: 'Nur der Bass, linke Hand', auto: 'Griffe rechts, Bass links'}[v]
+const HANDS = [['rh', 'Rechts'], ['lh', 'Links'], ['auto', 'Beide'], ['none', 'Nur Text']];
+// „Nur Text“ gibt es bei Akkord-Sheets und bei Guitar-Pro-Spuren mit Liedtext: Die Spur spielt dann nicht mit.
+const hands = t => HANDS.filter(([v]) => v !== 'none' || t.kind === 'chords' || (t.kind === 'gp' && t.gp && t.gp.lyrics) || t.role === 'none');
+const handButtons = t => hands(t).map(([v, l]) => `<button type="button" data-role="${v}" aria-pressed="${t.role === v}" title="${handTitle(t.kind, v)}">${l}</button>`).join('');
+const handTitle = (kind, v) => v === 'none' ? (kind === 'chords' ? 'Spielt nicht mit, liefert nur Liedtext und Akkordnamen' : 'Spielt nicht mit, liefert nur den Liedtext')
+  : kind === 'chords' ? {rh: 'Nur die Griffe, rechte Hand', lh: 'Nur der Bass, linke Hand', auto: 'Griffe rechts, Bass links'}[v]
   : {rh: 'Alles in die rechte Hand', lh: 'Alles in die linke Hand', auto: 'Nach der Teilung auf beide Hände'}[v];
 
 function feinHtml(t){
@@ -49,7 +53,7 @@ function trackHtml(t, i){
         </div>
       </div>
       <div class="track-ctl">
-        <div class="seg" role="group" aria-label="Hand für ${escH(t.name)}">${HANDS.map(([v, l]) => `<button type="button" data-role="${v}" aria-pressed="${t.role === v}" title="${handTitle(t.kind, v)}">${l}</button>`).join('')}</div>
+        <div class="seg" role="group" aria-label="Hand für ${escH(t.name)}">${handButtons(t)}</div>
         <button type="button" class="listen" data-a="listen" aria-pressed="${pl}">${pl ? ICON.stop + 'Stopp' : ICON.play + 'Vorhören'}</button>
         <button type="button" class="more" data-a="more" aria-expanded="${open}" aria-controls="fein${t.id}" aria-label="Feinheiten für ${escH(t.name)}" title="Feinheiten">${ICON.regler}</button>
       </div>
@@ -68,6 +72,8 @@ export function updateTrackInfo(){
     const el = $('tracks').querySelector(`.track[data-id="${t.id}"]`); if(!el) return;
     el.querySelector('.info').textContent = t.info || '';
     el.querySelector('.w').textContent = t.warn || '';
+    const seg = el.querySelector('.seg');
+    if(seg && seg.children.length !== hands(t).length) seg.innerHTML = handButtons(t);   // Guitar-Pro-Datei erst jetzt gelesen: „Nur Text“ dazu
     el.querySelectorAll('[data-role]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.role === t.role)));
     const c = el.querySelector('[data-f=capo]');
     if(c && t.kind !== 'pdf' && t.capoAuto && t.parsed && document.activeElement !== c) c.value = t.parsed.capo !== null ? t.parsed.capo : t.capo;
